@@ -1,0 +1,260 @@
+package com.example.match55plus
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.tooling.preview.Preview
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import match55plus.shared.generated.resources.Res
+import match55plus.shared.generated.resources.match55_logo
+import match55plus.shared.generated.resources.google_logo
+import match55plus.shared.generated.resources.apple_logo
+import match55plus.shared.generated.resources.facebook_logo
+
+// Appens gemensamma färgtema
+val Burgundy = Color(0xFF350D20)
+val Bordeaux = Color(0xFF54162F)
+val DustyRose = Color(0xFFE5B5AA)
+val Cream = Color(0xFFFFF2EC)
+val RoseGold = Color(0xFFE9B77D)
+val Raspberry = Color(0xFFA54F69)
+
+// Startpunkt för Android och iPhone
+@Composable
+@Preview
+fun App() {
+    MaterialTheme {
+        LoginScreen()
+    }
+}
+
+// Appens inloggningsskärm
+@Composable
+fun LoginScreen() {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Burgundy, Bordeaux, Burgundy)
+                )
+            )
+            .safeContentPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Appens logotyp
+        Image(
+            painter = painterResource(Res.drawable.match55_logo),
+            contentDescription = "Match55+ Kärlek, vänskap och gemenskap",
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(230.dp),
+            contentScale = ContentScale.Fit
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        HorizontalDivider(
+            color = RoseGold.copy(alpha = 0.3f)
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Välkomsttext
+        Text(
+            text = "Välkommen",
+            color = RoseGold,
+            fontSize = 30.sp,
+            fontFamily = FontFamily.Serif
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = "Logga in eller skapa ditt konto",
+            color = Cream,
+            fontSize = 16.sp,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Inloggning med Google
+        LoginButton(
+            text = "Fortsätt med Google",
+            backgroundColor = Color.White,
+            textColor = Color(0xFF222222),
+            logo = Res.drawable.google_logo,
+            onClick = {}
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Inloggning med Apple
+        LoginButton(
+            text = "Fortsätt med Apple",
+            backgroundColor = Color.Black,
+            textColor = Color.White,
+            logo = Res.drawable.apple_logo,
+            onClick = {}
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Inloggning med Facebook
+        LoginButton(
+            text = "Fortsätt med Facebook",
+            backgroundColor = Color(0xFF1877F2),
+            textColor = Color.White,
+            logo = Res.drawable.facebook_logo,
+            onClick = {}
+        )
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Avdelare mellan inloggningsalternativen
+        Row(
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = RoseGold.copy(alpha = 0.4f)
+            )
+
+            Text(
+                text = "eller",
+                color = RoseGold,
+                modifier = Modifier.padding(horizontal = 16.dp)
+            )
+
+            HorizontalDivider(
+                modifier = Modifier.weight(1f),
+                color = RoseGold.copy(alpha = 0.4f)
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // Registrering med e-post
+        LoginButton(
+            text = "Registrera med e-post",
+            backgroundColor = RoseGold,
+            textColor = Burgundy,
+            onClick = {}
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Inloggning med befintligt konto
+        OutlinedButton(
+            onClick = {},
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 54.dp),
+            shape = RoundedCornerShape(16.dp),
+            border = BorderStroke(1.dp, RoseGold)
+        ) {
+            Text(
+                text = "Logga in med e-post",
+                color = RoseGold,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Information om användarvillkor
+        Text(
+            text = "Genom att fortsätta godkänner du våra " +
+                    "användarvillkor och vår integritetspolicy.",
+            color = DustyRose,
+            fontSize = 12.sp,
+            textAlign = TextAlign.Center,
+            lineHeight = 18.sp
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Information om appens målgrupp
+        Text(
+            text = "En mötesplats för dig som är 55+",
+            color = RoseGold,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+// Återanvändbar knapp med valfri logotyp
+@Composable
+fun LoginButton(
+    text: String,
+    backgroundColor: Color,
+    textColor: Color,
+    logo: DrawableResource? = null,
+    onClick: () -> Unit
+) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 54.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = backgroundColor,
+            contentColor = textColor
+        )
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            // Visar logotypen till vänster
+            if (logo != null) {
+                Image(
+                    painter = painterResource(logo),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .size(24.dp),
+                    contentScale = ContentScale.Fit
+                )
+            }
+
+            // Centrerar knappens text
+            Text(
+                text = text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(
+                    horizontal = if (logo != null) 32.dp else 0.dp
+                )
+            )
+        }
+    }
+}
