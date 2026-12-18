@@ -8,7 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -36,24 +36,51 @@ val Cream = Color(0xFFFFF2EC)
 val RoseGold = Color(0xFFE9B77D)
 val Raspberry = Color(0xFFA54F69)
 
-// Startpunkt för Android och iPhone
+// Startpunkt och navigation för Android och iPhone
 @Composable
 @Preview
 fun App() {
+
+    var showRegistration by remember { mutableStateOf(false) }
+
     MaterialTheme {
-        LoginScreen()
+
+        if (showRegistration) {
+
+            // Visar registreringsskärmen
+            RegistrationScreen(
+                onBack = {
+                    showRegistration = false
+                }
+            )
+
+        } else {
+
+            // Visar inloggningsskärmen
+            LoginScreen(
+                onRegisterClick = {
+                    showRegistration = true
+                }
+            )
+        }
     }
 }
 
 // Appens inloggningsskärm
 @Composable
-fun LoginScreen() {
+fun LoginScreen(
+    onRegisterClick: () -> Unit
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Burgundy, Bordeaux, Burgundy)
+                    colors = listOf(
+                        Burgundy,
+                        Bordeaux,
+                        Burgundy
+                    )
                 )
             )
             .safeContentPadding()
@@ -61,6 +88,7 @@ fun LoginScreen() {
             .padding(horizontal = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+
         Spacer(modifier = Modifier.height(16.dp))
 
         // Appens logotyp
@@ -137,6 +165,7 @@ fun LoginScreen() {
         Row(
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             HorizontalDivider(
                 modifier = Modifier.weight(1f),
                 color = RoseGold.copy(alpha = 0.4f)
@@ -156,12 +185,12 @@ fun LoginScreen() {
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Registrering med e-post
+        // Öppnar registreringsskärmen
         LoginButton(
             text = "Registrera med e-post",
             backgroundColor = RoseGold,
             textColor = Burgundy,
-            onClick = {}
+            onClick = onRegisterClick
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -175,6 +204,7 @@ fun LoginScreen() {
             shape = RoundedCornerShape(16.dp),
             border = BorderStroke(1.dp, RoseGold)
         ) {
+
             Text(
                 text = "Logga in med e-post",
                 color = RoseGold,
@@ -229,12 +259,15 @@ fun LoginButton(
             contentColor = textColor
         )
     ) {
+
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
+
             // Visar logotypen till vänster
             if (logo != null) {
+
                 Image(
                     painter = painterResource(logo),
                     contentDescription = null,
