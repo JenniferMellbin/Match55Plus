@@ -36,6 +36,11 @@ val Cream = Color(0xFFFFF2EC)
 val RoseGold = Color(0xFFE9B77D)
 val Raspberry = Color(0xFFA54F69)
 
+// Gör autentiseringen tillgänglig för appens skärmar
+val LocalAuthService = staticCompositionLocalOf<AuthService?> {
+    null
+}
+
 // Appens olika skärmar
 enum class AppScreen {
     Welcome,
@@ -43,10 +48,16 @@ enum class AppScreen {
     EmailLogin
 }
 
-// Startpunkt och navigation för Android och iPhone
+// Förhandsvisning av appen
 @Composable
 @Preview
-fun App() {
+fun AppPreview() {
+    App()
+}
+
+// Startpunkt och navigation för Android och iPhone
+@Composable
+fun App(authService: AuthService? = null) {
 
     var currentScreen by remember {
         mutableStateOf(AppScreen.Welcome)
@@ -56,46 +67,61 @@ fun App() {
         mutableStateOf(AppScreen.Welcome)
     }
 
-    MaterialTheme {
+    // Delar autentiseringen med appens skärmar
+    CompositionLocalProvider(
+        LocalAuthService provides authService
+    ) {
 
-        when (currentScreen) {
+        MaterialTheme {
 
-            // Visar välkomstskärmen
-            AppScreen.Welcome -> {
+            when (currentScreen) {
 
-                LoginScreen(
-                    onRegisterClick = {
-                        registrationPreviousScreen = AppScreen.Welcome
-                        currentScreen = AppScreen.Registration
-                    },
-                    onEmailLoginClick = {
-                        currentScreen = AppScreen.EmailLogin
-                    }
-                )
-            }
+                // Visar välkomstskärmen
+                AppScreen.Welcome -> {
 
-            // Visar registreringsskärmen
-            AppScreen.Registration -> {
+                    LoginScreen(
+                        onRegisterClick = {
+                            registrationPreviousScreen =
+                                AppScreen.Welcome
 
-                RegistrationScreen(
-                    onBack = {
-                        currentScreen = registrationPreviousScreen
-                    }
-                )
-            }
+                            currentScreen =
+                                AppScreen.Registration
+                        },
+                        onEmailLoginClick = {
+                            currentScreen =
+                                AppScreen.EmailLogin
+                        }
+                    )
+                }
 
-            // Visar inloggningsskärmen
-            AppScreen.EmailLogin -> {
+                // Visar registreringsskärmen
+                AppScreen.Registration -> {
 
-                EmailLoginScreen(
-                    onBack = {
-                        currentScreen = AppScreen.Welcome
-                    },
-                    onRegisterClick = {
-                        registrationPreviousScreen = AppScreen.EmailLogin
-                        currentScreen = AppScreen.Registration
-                    }
-                )
+                    RegistrationScreen(
+                        onBack = {
+                            currentScreen =
+                                registrationPreviousScreen
+                        }
+                    )
+                }
+
+                // Visar inloggningsskärmen
+                AppScreen.EmailLogin -> {
+
+                    EmailLoginScreen(
+                        onBack = {
+                            currentScreen =
+                                AppScreen.Welcome
+                        },
+                        onRegisterClick = {
+                            registrationPreviousScreen =
+                                AppScreen.EmailLogin
+
+                            currentScreen =
+                                AppScreen.Registration
+                        }
+                    )
+                }
             }
         }
     }
@@ -130,8 +156,11 @@ fun LoginScreen(
 
         // Appens logotyp
         Image(
-            painter = painterResource(Res.drawable.match55_logo),
-            contentDescription = "Match55+ Kärlek, vänskap och gemenskap",
+            painter = painterResource(
+                Res.drawable.match55_logo
+            ),
+            contentDescription =
+                "Match55+ Kärlek, vänskap och gemenskap",
             modifier = Modifier
                 .fillMaxWidth()
                 .height(230.dp),
@@ -211,7 +240,9 @@ fun LoginScreen(
             Text(
                 text = "eller",
                 color = RoseGold,
-                modifier = Modifier.padding(horizontal = 16.dp)
+                modifier = Modifier.padding(
+                    horizontal = 16.dp
+                )
             )
 
             HorizontalDivider(
@@ -323,7 +354,11 @@ fun LoginButton(
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(
-                    horizontal = if (logo != null) 32.dp else 0.dp
+                    horizontal = if (logo != null) {
+                        32.dp
+                    } else {
+                        0.dp
+                    }
                 )
             )
         }

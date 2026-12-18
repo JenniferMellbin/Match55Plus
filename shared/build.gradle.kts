@@ -52,6 +52,21 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
+
+            // Firebase för Android
+            implementation(
+                project.dependencies.platform(
+                    "com.google.firebase:firebase-bom:34.0.0"
+                )
+            )
+
+            // Firebase Authentication
+            implementation("com.google.firebase:firebase-auth")
+
+            // Hantering av asynkrona svar från Firebase
+            implementation(
+                "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2"
+            )
         }
 
         commonMain.dependencies {
@@ -65,7 +80,9 @@ kotlin {
             implementation(libs.androidx.lifecycle.runtimeCompose)
 
             // Datumhantering och åldersberäkning
-            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
+            implementation(
+                "org.jetbrains.kotlinx:kotlinx-datetime:0.6.2"
+            )
         }
 
         commonTest.dependencies {

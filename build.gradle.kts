@@ -1,5 +1,4 @@
 plugins {
-    // Gemensamma plugins för projektets olika moduler
     alias(libs.plugins.androidApplication) apply false
     alias(libs.plugins.androidMultiplatformLibrary) apply false
     alias(libs.plugins.composeMultiplatform) apply false
