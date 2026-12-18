@@ -26,18 +26,31 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import match55plus.shared.generated.resources.Res
 import match55plus.shared.generated.resources.match55_logo
+import kotlinx.datetime.Clock
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 
 // Appens registreringsskärm
 @Composable
 fun RegistrationScreen(onBack: () -> Unit) {
 
+    // Dagens datum
+    val today = Clock.System.todayIn(
+        TimeZone.currentSystemDefault()
+    )
+
     // Användarens registreringsuppgifter
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
-    var birthDate by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var confirmPassword by remember { mutableStateOf("") }
+
+    // Användarens födelsedatum
+    var birthYear by remember { mutableStateOf<Int?>(null) }
+    var birthMonth by remember { mutableStateOf<Int?>(null) }
+    var birthDay by remember { mutableStateOf<Int?>(null) }
 
     // Inställningar för formuläret
     var passwordVisible by remember { mutableStateOf(false) }
@@ -46,12 +59,49 @@ fun RegistrationScreen(onBack: () -> Unit) {
     var errorMessage by remember { mutableStateOf("") }
     var successMessage by remember { mutableStateOf("") }
 
+    // Skapar ett giltigt födelsedatum
+    val birthDate = createBirthDate(
+        birthYear,
+        birthMonth,
+        birthDay
+    )
+
+    // Beräknar användarens ålder
+    val age = birthDate?.let {
+        calculateAge(it, today)
+    }
+
+    // Antal dagar i vald månad
+    val daysInMonth = getDaysInMonth(
+        birthYear,
+        birthMonth
+    )
+
+    val months = listOf(
+        "Januari",
+        "Februari",
+        "Mars",
+        "April",
+        "Maj",
+        "Juni",
+        "Juli",
+        "Augusti",
+        "September",
+        "Oktober",
+        "November",
+        "December"
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(Burgundy, Bordeaux, Burgundy)
+                    colors = listOf(
+                        Burgundy,
+                        Bordeaux,
+                        Burgundy
+                    )
                 )
             )
             .safeContentPadding()
@@ -127,26 +177,101 @@ fun RegistrationScreen(onBack: () -> Unit) {
             label = "Efternamn"
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(20.dp))
 
-        // Födelsedatum
-        RegistrationField(
-            value = birthDate,
-            onValueChange = { birthDate = it },
-            label = "Födelsedatum",
-            placeholder = "ÅÅÅÅ-MM-DD"
+        // Rubrik för födelsedatum
+        Text(
+            text = "Födelsedatum",
+            color = RoseGold,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.fillMaxWidth()
         )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Välj födelseår
+        BirthDateDropdown(
+            label = "År",
+            selectedValue = birthYear?.toString(),
+            options = (today.year downTo 1900).map {
+                it.toString()
+            },
+            onSelected = {
+                birthYear = it.toInt()
+                birthDay = null
+            }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Välj födelsemånad
+        BirthDateDropdown(
+            label = "Månad",
+            selectedValue = birthMonth?.let {
+                months[it - 1]
+            },
+            options = months,
+            enabled = birthYear != null,
+            onSelected = {
+                birthMonth = months.indexOf(it) + 1
+                birthDay = null
+            }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Välj födelsedag
+        BirthDateDropdown(
+            label = "Dag",
+            selectedValue = birthDay?.toString(),
+            options = (1..daysInMonth).map {
+                it.toString()
+            },
+            enabled = birthYear != null &&
+                    birthMonth != null,
+            onSelected = {
+                birthDay = it.toInt()
+            }
+        )
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         Text(
             text = "Du måste vara minst 55 år för att bli medlem.",
             color = DustyRose,
             fontSize = 13.sp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp)
+            modifier = Modifier.fillMaxWidth()
         )
 
-        Spacer(modifier = Modifier.height(14.dp))
+        // Visar resultatet av ålderskontrollen
+        if (age != null) {
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = when {
+                    birthDate != null && birthDate > today ->
+                        "Födelsedatumet kan inte ligga i framtiden."
+
+                    age < 55 ->
+                        "Du måste vara minst 55 år för att registrera dig."
+
+                    else ->
+                        "Din ålder: $age år"
+                },
+                color = if (age >= 55) {
+                    Color(0xFFB8E6B8)
+                } else {
+                    Color(0xFFFFAAAA)
+                },
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
 
         // E-postadress
         RegistrationField(
@@ -191,7 +316,8 @@ fun RegistrationScreen(onBack: () -> Unit) {
             isPassword = true,
             passwordVisible = confirmPasswordVisible,
             onTogglePassword = {
-                confirmPasswordVisible = !confirmPasswordVisible
+                confirmPasswordVisible =
+                    !confirmPasswordVisible
             }
         )
 
@@ -204,7 +330,9 @@ fun RegistrationScreen(onBack: () -> Unit) {
         ) {
             Checkbox(
                 checked = acceptedTerms,
-                onCheckedChange = { acceptedTerms = it },
+                onCheckedChange = {
+                    acceptedTerms = it
+                },
                 colors = CheckboxDefaults.colors(
                     checkedColor = RoseGold,
                     uncheckedColor = RoseGold,
@@ -220,7 +348,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
             )
         }
 
-        // Visar eventuella felmeddelanden
+        // Visar felmeddelanden
         if (errorMessage.isNotEmpty()) {
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -233,7 +361,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
             )
         }
 
-        // Visar att formuläret har godkänts
+        // Visar godkänt formulär
         if (successMessage.isNotEmpty()) {
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -254,6 +382,10 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
                 successMessage = ""
 
+                val currentDate = Clock.System.todayIn(
+                    TimeZone.currentSystemDefault()
+                )
+
                 errorMessage = when {
 
                     firstName.isBlank() ->
@@ -262,9 +394,14 @@ fun RegistrationScreen(onBack: () -> Unit) {
                     lastName.isBlank() ->
                         "Ange ditt efternamn."
 
-                    !Regex("""\d{4}-\d{2}-\d{2}""")
-                        .matches(birthDate.trim()) ->
-                        "Ange födelsedatum som ÅÅÅÅ-MM-DD."
+                    birthDate == null ->
+                        "Välj ditt fullständiga födelsedatum."
+
+                    birthDate > currentDate ->
+                        "Födelsedatumet kan inte ligga i framtiden."
+
+                    calculateAge(birthDate, currentDate) < 55 ->
+                        "Du måste vara minst 55 år för att bli medlem."
 
                     !Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""")
                         .matches(email.trim()) ->
@@ -284,7 +421,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
                 if (errorMessage.isEmpty()) {
                     successMessage =
-                        "Formuläret är ifyllt. Registreringen är ännu inte aktiverad."
+                        "Dina uppgifter är godkända. Registreringen är ännu inte aktiverad."
                 }
             },
             modifier = Modifier
@@ -325,6 +462,167 @@ fun RegistrationScreen(onBack: () -> Unit) {
     }
 }
 
+// Rullgardinsmeny för födelsedatum
+@Composable
+fun BirthDateDropdown(
+    label: String,
+    selectedValue: String?,
+    options: List<String>,
+    enabled: Boolean = true,
+    onSelected: (String) -> Unit
+) {
+
+    var expanded by remember {
+        mutableStateOf(false)
+    }
+
+    Box(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+
+        OutlinedButton(
+            onClick = {
+                expanded = true
+            },
+            enabled = enabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 58.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(
+                1.dp,
+                if (enabled) {
+                    DustyRose.copy(alpha = 0.6f)
+                } else {
+                    DustyRose.copy(alpha = 0.2f)
+                }
+            ),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = Color.White.copy(alpha = 0.05f),
+                contentColor = Cream,
+                disabledContentColor = DustyRose.copy(alpha = 0.4f)
+            )
+        ) {
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+
+                Text(
+                    text = selectedValue ?: "Välj $label",
+                    fontSize = 16.sp,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Text(
+                    text = "▼",
+                    color = RoseGold,
+                    fontSize = 14.sp
+                )
+            }
+        }
+
+        DropdownMenu(
+            expanded = expanded && enabled,
+            onDismissRequest = {
+                expanded = false
+            },
+            modifier = Modifier
+                .widthIn(min = 180.dp)
+                .heightIn(max = 320.dp),
+            containerColor = Bordeaux
+        ) {
+
+            options.forEach { option ->
+
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            text = option,
+                            color = Cream,
+                            fontSize = 17.sp
+                        )
+                    },
+                    onClick = {
+                        onSelected(option)
+                        expanded = false
+                    }
+                )
+            }
+        }
+    }
+}
+
+// Skapar ett giltigt födelsedatum
+fun createBirthDate(
+    year: Int?,
+    month: Int?,
+    day: Int?
+): LocalDate? {
+
+    if (year == null || month == null || day == null) {
+        return null
+    }
+
+    return runCatching {
+        LocalDate(year, month, day)
+    }.getOrNull()
+}
+
+// Beräknar användarens faktiska ålder
+fun calculateAge(
+    birthDate: LocalDate,
+    today: LocalDate
+): Int {
+
+    var age = today.year - birthDate.year
+
+    val birthdayHasNotOccurred =
+        today.monthNumber < birthDate.monthNumber ||
+                (
+                        today.monthNumber == birthDate.monthNumber &&
+                                today.dayOfMonth < birthDate.dayOfMonth
+                        )
+
+    if (birthdayHasNotOccurred) {
+        age--
+    }
+
+    return age
+}
+
+// Beräknar antalet dagar i vald månad
+fun getDaysInMonth(
+    year: Int?,
+    month: Int?
+): Int {
+
+    if (year == null || month == null) {
+        return 31
+    }
+
+    return when (month) {
+
+        4, 6, 9, 11 -> 30
+
+        2 -> {
+
+            // Kontrollerar om året är ett skottår
+            val isLeapYear =
+                year % 400 == 0 ||
+                        (
+                                year % 4 == 0 &&
+                                        year % 100 != 0
+                                )
+
+            if (isLeapYear) 29 else 28
+        }
+
+        else -> 31
+    }
+}
+
 // Återanvändbart inmatningsfält
 @Composable
 fun RegistrationField(
@@ -337,6 +635,7 @@ fun RegistrationField(
     passwordVisible: Boolean = false,
     onTogglePassword: () -> Unit = {}
 ) {
+
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
@@ -359,8 +658,12 @@ fun RegistrationField(
                 VisualTransformation.None
             },
         trailingIcon = {
+
             if (isPassword) {
-                TextButton(onClick = onTogglePassword) {
+
+                TextButton(
+                    onClick = onTogglePassword
+                ) {
                     Text(
                         text = if (passwordVisible) {
                             "Dölj"

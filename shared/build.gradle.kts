@@ -17,34 +17,43 @@ kotlin {
             isStatic = true
         }
     }
+
     android {
         namespace = "com.example.match55plus.shared"
+
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
             }
         }
+
         minSdk = libs.versions.android.minSdk.get().toInt()
+
         compilerOptions {
             jvmTarget = JvmTarget.JVM_11
         }
+
         androidResources {
             enable = true
         }
+
         withHostTest {
             isIncludeAndroidResources = true
         }
+
         withDeviceTestBuilder {
             sourceSetTreeName = "test"
         }.configure {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
     }
+
     sourceSets {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
+
         commonMain.dependencies {
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
@@ -54,10 +63,15 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
+
+            // Datumhantering och åldersberäkning
+            implementation("org.jetbrains.kotlinx:kotlinx-datetime:0.6.2")
         }
+
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
+
         getByName("androidDeviceTest").dependencies {
             implementation(libs.androidx.testRunner)
         }
