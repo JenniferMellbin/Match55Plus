@@ -36,41 +36,78 @@ val Cream = Color(0xFFFFF2EC)
 val RoseGold = Color(0xFFE9B77D)
 val Raspberry = Color(0xFFA54F69)
 
+// Appens olika skärmar
+enum class AppScreen {
+    Welcome,
+    Registration,
+    EmailLogin
+}
+
 // Startpunkt och navigation för Android och iPhone
 @Composable
 @Preview
 fun App() {
 
-    var showRegistration by remember { mutableStateOf(false) }
+    var currentScreen by remember {
+        mutableStateOf(AppScreen.Welcome)
+    }
+
+    var registrationPreviousScreen by remember {
+        mutableStateOf(AppScreen.Welcome)
+    }
 
     MaterialTheme {
 
-        if (showRegistration) {
+        when (currentScreen) {
+
+            // Visar välkomstskärmen
+            AppScreen.Welcome -> {
+
+                LoginScreen(
+                    onRegisterClick = {
+                        registrationPreviousScreen = AppScreen.Welcome
+                        currentScreen = AppScreen.Registration
+                    },
+                    onEmailLoginClick = {
+                        currentScreen = AppScreen.EmailLogin
+                    }
+                )
+            }
 
             // Visar registreringsskärmen
-            RegistrationScreen(
-                onBack = {
-                    showRegistration = false
-                }
-            )
+            AppScreen.Registration -> {
 
-        } else {
+                RegistrationScreen(
+                    onBack = {
+                        currentScreen = registrationPreviousScreen
+                    }
+                )
+            }
 
             // Visar inloggningsskärmen
-            LoginScreen(
-                onRegisterClick = {
-                    showRegistration = true
-                }
-            )
+            AppScreen.EmailLogin -> {
+
+                EmailLoginScreen(
+                    onBack = {
+                        currentScreen = AppScreen.Welcome
+                    },
+                    onRegisterClick = {
+                        registrationPreviousScreen = AppScreen.EmailLogin
+                        currentScreen = AppScreen.Registration
+                    }
+                )
+            }
         }
     }
 }
 
-// Appens inloggningsskärm
+// Appens välkomstskärm
 @Composable
 fun LoginScreen(
-    onRegisterClick: () -> Unit
+    onRegisterClick: () -> Unit,
+    onEmailLoginClick: () -> Unit
 ) {
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -195,9 +232,9 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Inloggning med befintligt konto
+        // Öppnar inloggningsskärmen
         OutlinedButton(
-            onClick = {},
+            onClick = onEmailLoginClick,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp),
@@ -248,6 +285,7 @@ fun LoginButton(
     logo: DrawableResource? = null,
     onClick: () -> Unit
 ) {
+
     Button(
         onClick = onClick,
         modifier = Modifier
