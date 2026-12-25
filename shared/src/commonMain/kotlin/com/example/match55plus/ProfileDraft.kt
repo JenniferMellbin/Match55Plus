@@ -12,7 +12,8 @@ data class ProfileDraft(
     val city: String = "",
     val introduction: String = "",
     val interests: String = "",
-    val goal: RelationshipGoal? = null
+    val goal: RelationshipGoal? = null,
+    val photoBase64: String? = null
 ) {
     fun normalized() = copy(
         displayName = displayName.trim(),

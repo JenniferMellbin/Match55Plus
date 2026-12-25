@@ -19,11 +19,17 @@ import kotlinx.coroutines.launch
 
 // Första profilsteget. Utkastet är privat tills publicering har byggts.
 @Composable
-fun ProfileScreen(user: AuthUser, store: ProfileDraftStore?, onLogout: () -> Unit) {
+fun ProfileScreen(
+    user: AuthUser,
+    store: ProfileDraftStore?,
+    photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
+    onLogout: () -> Unit
+) {
     val scope = rememberCoroutineScope()
     var draft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
     var savedDraft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
     var isLoading by remember(user.uid) { mutableStateOf(true) }
+    var photoBusy by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
     var loadAttempt by remember { mutableIntStateOf(0) }
@@ -70,7 +76,7 @@ fun ProfileScreen(user: AuthUser, store: ProfileDraftStore?, onLogout: () -> Uni
             Text("Match55+", color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 26.sp,
                 modifier = Modifier.weight(1f))
             TextButton(
-                enabled = !isSaving,
+                enabled = !isSaving && !photoBusy,
                 onClick = {
                     if (draft != savedDraft) confirmLogout = true else onLogout()
                 }
@@ -101,6 +107,7 @@ fun ProfileScreen(user: AuthUser, store: ProfileDraftStore?, onLogout: () -> Uni
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    photoContent(savedDraft.photoBase64, false, {}, {})
                     Text(savedDraft.displayName, color = Cream, fontFamily = FontFamily.Serif, fontSize = 28.sp)
                     if (savedDraft.city.isNotBlank()) Text(savedDraft.city, color = DustyRose)
                     Text("Söker: ${savedDraft.goal?.label.orEmpty()}", color = RoseGold, fontSize = 17.sp)
@@ -118,6 +125,7 @@ fun ProfileScreen(user: AuthUser, store: ProfileDraftStore?, onLogout: () -> Uni
                 colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)
             ) { Text("Redigera profil", fontSize = 17.sp) }
         } else {
+            photoContent(draft.photoBase64, enabled, { update(draft.copy(photoBase64 = it)) }, { photoBusy = it })
             ProfileField("Profilnamn", draft.displayName, 50, enabled) { update(draft.copy(displayName = it)) }
             Text("Använd gärna ditt förnamn. Din e-postadress visas inte i profilen.", color = DustyRose, fontSize = 13.sp)
             ProfileField("Ort (valfritt)", draft.city, 80, enabled) { update(draft.copy(city = it)) }
@@ -145,12 +153,12 @@ fun ProfileScreen(user: AuthUser, store: ProfileDraftStore?, onLogout: () -> Uni
                 update(draft.copy(interests = it))
             }
             Text("Till exempel promenader, matlagning, djur eller resor.", color = DustyRose, fontSize = 13.sp)
-            Text("Det här är ett privat utkast på den här enheten. Profilbild och publicering kommer senare.", color = DustyRose)
+            Text("Det här är ett privat utkast på den här enheten. Publicering kommer senare.", color = DustyRose)
             if (error.isNotEmpty()) Text(error, color = Color(0xFFFFAAAA))
             Button(
-                enabled = enabled,
+                enabled = enabled && !photoBusy,
                 onClick = {
-                    if (!enabled) return@Button
+                    if (!enabled || photoBusy) return@Button
                     val profile = draft.normalized()
                     val validationError = profile.validationError()
                     if (validationError != null) {

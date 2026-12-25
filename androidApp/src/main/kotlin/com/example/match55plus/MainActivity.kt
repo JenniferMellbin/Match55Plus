@@ -20,7 +20,13 @@ class MainActivity : ComponentActivity() {
         setContent {
 
             // Kopplar Firebase till appens gemensamma skärmar
-            App(authService = authService, profileDraftStore = profileDraftStore)
+            App(
+                authService = authService,
+                profileDraftStore = profileDraftStore,
+                profilePhoto = { photo, editable, onChange, onBusy ->
+                    AndroidProfilePhoto(photo, editable, onChange, onBusy)
+                }
+            )
         }
     }
 }

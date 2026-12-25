@@ -30,7 +30,8 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
             city = json.getString("city"),
             introduction = json.getString("introduction"),
             interests = json.getString("interests"),
-            goal = RelationshipGoal.valueOf(json.getString("goal"))
+            goal = RelationshipGoal.valueOf(json.getString("goal")),
+            photoBase64 = json.optString("photoBase64").takeIf { it.isNotBlank() }
         )
     }
 
@@ -39,6 +40,7 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
         require(profile.validationError() == null)
         check(directory.isDirectory || directory.mkdirs())
         val json = JSONObject()
+            .put("photoBase64", profile.photoBase64)
             .put("displayName", profile.displayName)
             .put("city", profile.city)
             .put("introduction", profile.introduction)

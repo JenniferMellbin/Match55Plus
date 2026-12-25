@@ -61,7 +61,8 @@ fun AppPreview() {
 @Composable
 fun App(
     authService: AuthService? = null,
-    profileDraftStore: ProfileDraftStore? = null
+    profileDraftStore: ProfileDraftStore? = null,
+    profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
@@ -178,6 +179,7 @@ fun App(
                         ProfileScreen(
                             user = user,
                             store = profileDraftStore,
+                            photoContent = profilePhoto,
                             onLogout = {
                                 authService?.logout()
                                 signedInUser = null
