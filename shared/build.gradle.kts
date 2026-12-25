@@ -81,7 +81,7 @@ kotlin {
 
             // Datumhantering och åldersberäkning
             implementation(
-                "org.jetbrains.kotlinx:kotlinx-datetime:0.6.2"
+                "org.jetbrains.kotlinx:kotlinx-datetime:0.7.1"
             )
         }
 

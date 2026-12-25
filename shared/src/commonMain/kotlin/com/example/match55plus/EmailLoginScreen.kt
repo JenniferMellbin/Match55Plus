@@ -1,5 +1,9 @@
 package com.example.match55plus
 
+import androidx.compose.foundation.text.input.clearText
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,17 +32,32 @@ import match55plus.shared.generated.resources.match55_logo
 @Composable
 fun EmailLoginScreen(
     onBack: () -> Unit,
-    onRegisterClick: () -> Unit
+    onRegisterClick: () -> Unit,
+    onLoginSuccess: (AuthUser) -> Unit
 ) {
+
+    val authService = LocalAuthService.current
+    val coroutineScope = rememberCoroutineScope()
+    var isLoading by remember { mutableStateOf(false) }
+    var loggedInUser by remember { mutableStateOf<AuthUser?>(null) }
+    val formEnabled = !isLoading && loggedInUser == null
 
     // Användarens inloggningsuppgifter
     var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+    val passwordState = remember { TextFieldState() }
+    val password = passwordState.text.toString()
 
     // Inställningar för formuläret
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf("") }
+
+    LaunchedEffect(password) {
+        if (loggedInUser == null) {
+            errorMessage = ""
+            infoMessage = ""
+        }
+    }
 
     // Återställning av lösenord
     var showResetDialog by remember { mutableStateOf(false) }
@@ -69,6 +88,7 @@ fun EmailLoginScreen(
         // Tillbaka till startskärmen
         TextButton(
             onClick = onBack,
+            enabled = !isLoading,
             modifier = Modifier.align(Alignment.Start)
         ) {
             Text(
@@ -124,22 +144,17 @@ fun EmailLoginScreen(
                 infoMessage = ""
             },
             label = "E-postadress",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            enabled = formEnabled
         )
 
         Spacer(modifier = Modifier.height(16.dp))
 
         // Lösenord
-        RegistrationField(
-            value = password,
-            onValueChange = {
-                password = it
-                errorMessage = ""
-                infoMessage = ""
-            },
+        RegistrationPasswordField(
+            state = passwordState,
+            enabled = formEnabled,
             label = "Lösenord",
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
             passwordVisible = passwordVisible,
             onTogglePassword = {
                 passwordVisible = !passwordVisible
@@ -155,6 +170,7 @@ fun EmailLoginScreen(
                 resetError = ""
                 showResetDialog = true
             },
+            enabled = formEnabled,
             modifier = Modifier.align(Alignment.End)
         ) {
             Text(
@@ -192,9 +208,17 @@ fun EmailLoginScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Kontrollerar inloggningsuppgifterna
+        // Loggar in och hämtar aktuell verifieringsstatus från Firebase.
         Button(
-            onClick = {
+            onClick = loginClick@{
+                if (isLoading) return@loginClick
+                if (loggedInUser != null) {
+                    authService?.logout()
+                    loggedInUser = null
+                    errorMessage = ""
+                    infoMessage = "Du har loggat ut."
+                    return@loginClick
+                }
 
                 infoMessage = ""
 
@@ -214,10 +238,36 @@ fun EmailLoginScreen(
                 }
 
                 if (errorMessage.isEmpty()) {
-                    infoMessage =
-                        "Inloggningen är ännu inte aktiverad."
+                    if (authService == null) {
+                        errorMessage = "Inloggning är inte tillgänglig på den här plattformen ännu."
+                    } else {
+                        isLoading = true
+                        coroutineScope.launch {
+                            try {
+                                loggedInUser = loginWithVerifiedEmail(
+                                    authService,
+                                    email.trim(),
+                                    passwordState.text.toString()
+                                )
+                                passwordState.clearText()
+                                passwordVisible = false
+                                onLoginSuccess(requireNotNull(loggedInUser))
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: EmailNotVerifiedException) {
+                                errorMessage = "Din e-postadress är inte verifierad ännu. " +
+                                    "Klicka på länken i mejlet och tryck sedan på Logga in igen."
+                            } catch (_: Exception) {
+                                errorMessage = "Det gick inte att logga in eller kontrollera verifieringen. " +
+                                    "Kontrollera e-postadress, lösenord och internetanslutning och försök igen."
+                            } finally {
+                                isLoading = false
+                            }
+                        }
+                    }
                 }
             },
+            enabled = !isLoading,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 58.dp),
@@ -228,7 +278,11 @@ fun EmailLoginScreen(
             )
         ) {
             Text(
-                text = "Logga in",
+                text = when {
+                    isLoading -> "Kontrollerar…"
+                    loggedInUser != null -> "Logga ut"
+                    else -> "Logga in"
+                },
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -263,6 +317,7 @@ fun EmailLoginScreen(
         // Öppnar registreringsskärmen
         OutlinedButton(
             onClick = onRegisterClick,
+            enabled = formEnabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp),
@@ -384,5 +439,27 @@ fun EmailLoginScreen(
                 }
             }
         )
+    }
+}
+
+internal class EmailNotVerifiedException : Exception()
+
+// En misslyckad kontroll får aldrig lämna en godkänd inloggning i appen.
+internal suspend fun loginWithVerifiedEmail(
+    authService: AuthService,
+    email: String,
+    password: String
+): AuthUser {
+    var verified = false
+    try {
+        val signedInUser = authService.login(email, password).getOrThrow()
+        // Länken öppnas utanför appen, därför hämtas statusen på nytt.
+        val user = authService.reloadUser().getOrThrow()
+        check(user.uid == signedInUser.uid) { "Kontot ändrades under inloggningen." }
+        if (!user.emailVerified) throw EmailNotVerifiedException()
+        verified = true
+        return user
+    } finally {
+        if (!verified) authService.logout()
     }
 }

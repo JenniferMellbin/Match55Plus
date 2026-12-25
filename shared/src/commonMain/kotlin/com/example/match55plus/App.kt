@@ -27,6 +27,7 @@ import match55plus.shared.generated.resources.match55_logo
 import match55plus.shared.generated.resources.google_logo
 import match55plus.shared.generated.resources.apple_logo
 import match55plus.shared.generated.resources.facebook_logo
+import kotlinx.coroutines.CancellationException
 
 // Appens gemensamma färgtema
 val Burgundy = Color(0xFF350D20)
@@ -45,7 +46,8 @@ val LocalAuthService = staticCompositionLocalOf<AuthService?> {
 enum class AppScreen {
     Welcome,
     Registration,
-    EmailLogin
+    EmailLogin,
+    Profile
 }
 
 // Förhandsvisning av appen
@@ -57,7 +59,11 @@ fun AppPreview() {
 
 // Startpunkt och navigation för Android och iPhone
 @Composable
-fun App(authService: AuthService? = null) {
+fun App(
+    authService: AuthService? = null,
+    profileDraftStore: ProfileDraftStore? = null
+) {
+    var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
     var currentScreen by remember {
         mutableStateOf(AppScreen.Welcome)
@@ -67,12 +73,48 @@ fun App(authService: AuthService? = null) {
         mutableStateOf(AppScreen.Welcome)
     }
 
+    var restoringSession by remember(authService) {
+        mutableStateOf(authService?.getCurrentUser() != null)
+    }
+
+    // Kontrollera en sparad inloggning mot Firebase innan profilen öppnas igen.
+    LaunchedEffect(authService) {
+        if (restoringSession && authService != null) {
+            try {
+                val user = authService.reloadUser().getOrThrow()
+                if (user.emailVerified) {
+                    signedInUser = user
+                    currentScreen = AppScreen.Profile
+                } else {
+                    authService.logout()
+                    currentScreen = AppScreen.EmailLogin
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                currentScreen = AppScreen.EmailLogin
+            } finally {
+                restoringSession = false
+            }
+        }
+    }
+
     // Delar autentiseringen med appens skärmar
     CompositionLocalProvider(
         LocalAuthService provides authService
     ) {
 
         MaterialTheme {
+
+            if (restoringSession) {
+                Box(
+                    Modifier.fillMaxSize().background(Burgundy),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator(color = RoseGold)
+                }
+                return@MaterialTheme
+            }
 
             when (currentScreen) {
 
@@ -119,8 +161,32 @@ fun App(authService: AuthService? = null) {
 
                             currentScreen =
                                 AppScreen.Registration
+                        },
+                        onLoginSuccess = { user ->
+                            if (user.emailVerified) {
+                                signedInUser = user
+                                currentScreen = AppScreen.Profile
+                            }
                         }
                     )
+                }
+
+                // Profilen öppnas först efter en lyckad verifieringskontroll.
+                AppScreen.Profile -> {
+                    val user = signedInUser
+                    if (user != null && user.emailVerified) {
+                        ProfileScreen(
+                            user = user,
+                            store = profileDraftStore,
+                            onLogout = {
+                                authService?.logout()
+                                signedInUser = null
+                                currentScreen = AppScreen.Welcome
+                            }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                    }
                 }
             }
         }

@@ -56,8 +56,6 @@ class AndroidAuthService : AuthService {
 
             auth.setLanguageCode("sv")
             user.sendEmailVerification().await()
-
-            Unit
         }
 
     // Uppdaterar användarens verifieringsstatus
@@ -80,8 +78,6 @@ class AndroidAuthService : AuthService {
 
         auth.setLanguageCode("sv")
         auth.sendPasswordResetEmail(email.trim()).await()
-
-        Unit
     }
 
     // Loggar ut användaren

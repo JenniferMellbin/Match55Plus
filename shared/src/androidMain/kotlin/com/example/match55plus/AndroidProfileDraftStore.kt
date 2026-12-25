@@ -1,0 +1,57 @@
+package com.example.match55plus
+
+import android.content.Context
+import android.util.AtomicFile
+import android.util.Base64
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
+    // Utkasten ligger privat i appen och tas inte med i Androids molnbackup.
+    private val directory = File(context.applicationContext.noBackupFilesDir, "profile_drafts")
+
+    private fun fileFor(userId: String): AtomicFile {
+        require(userId.isNotBlank())
+        val filename = Base64.encodeToString(
+            userId.toByteArray(Charsets.UTF_8),
+            Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
+        )
+        return AtomicFile(File(directory, "$filename.json"))
+    }
+
+    override suspend fun load(userId: String): ProfileDraft? = withContext(Dispatchers.IO) {
+        val file = fileFor(userId)
+        if (!file.baseFile.exists()) return@withContext null
+        val json = JSONObject(file.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() })
+        ProfileDraft(
+            displayName = json.getString("displayName"),
+            city = json.getString("city"),
+            introduction = json.getString("introduction"),
+            interests = json.getString("interests"),
+            goal = RelationshipGoal.valueOf(json.getString("goal"))
+        )
+    }
+
+    override suspend fun save(userId: String, draft: ProfileDraft) = withContext(Dispatchers.IO) {
+        val profile = draft.normalized()
+        require(profile.validationError() == null)
+        check(directory.isDirectory || directory.mkdirs())
+        val json = JSONObject()
+            .put("displayName", profile.displayName)
+            .put("city", profile.city)
+            .put("introduction", profile.introduction)
+            .put("interests", profile.interests)
+            .put("goal", requireNotNull(profile.goal).name)
+        val file = fileFor(userId)
+        val output = file.startWrite()
+        try {
+            output.write(json.toString().toByteArray(Charsets.UTF_8))
+            file.finishWrite(output)
+        } catch (error: Exception) {
+            file.failWrite(output)
+            throw error
+        }
+    }
+}

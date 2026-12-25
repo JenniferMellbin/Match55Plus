@@ -8,16 +8,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
 
+        // Skapar autentiseringstjänsten för Android
+        val authService = AndroidAuthService()
+        val profileDraftStore = AndroidProfileDraftStore(applicationContext)
+
         setContent {
-            App()
+
+            // Kopplar Firebase till appens gemensamma skärmar
+            App(authService = authService, profileDraftStore = profileDraftStore)
         }
     }
 }
 
+// Förhandsvisning utan anslutning till Firebase
 @Preview
 @Composable
 fun AppAndroidPreview() {

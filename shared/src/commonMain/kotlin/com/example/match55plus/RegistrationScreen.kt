@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.TextObfuscationMode
+import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,22 +21,25 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 import match55plus.shared.generated.resources.Res
 import match55plus.shared.generated.resources.match55_logo
-import kotlinx.datetime.Clock
+import kotlin.time.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import kotlinx.coroutines.launch
 
 // Appens registreringsskärm
 @Composable
 fun RegistrationScreen(onBack: () -> Unit) {
+
+    // Hämtar appens autentiseringstjänst
+    val authService = LocalAuthService.current
+    val coroutineScope = rememberCoroutineScope()
 
     // Dagens datum
     val today = Clock.System.todayIn(
@@ -44,8 +50,10 @@ fun RegistrationScreen(onBack: () -> Unit) {
     var firstName by remember { mutableStateOf("") }
     var lastName by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
-    var confirmPassword by remember { mutableStateOf("") }
+    val passwordState = remember { TextFieldState() }
+    val password = passwordState.text.toString()
+    val confirmPasswordState = remember { TextFieldState() }
+    val confirmPassword = confirmPasswordState.text.toString()
 
     // Användarens födelsedatum
     var birthYear by remember { mutableStateOf<Int?>(null) }
@@ -58,6 +66,12 @@ fun RegistrationScreen(onBack: () -> Unit) {
     var acceptedTerms by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf("") }
     var successMessage by remember { mutableStateOf("") }
+
+    // Registreringens status
+    var isLoading by remember { mutableStateOf(false) }
+    var registrationComplete by remember { mutableStateOf(false) }
+
+    val formEnabled = !isLoading && !registrationComplete
 
     // Skapar ett giltigt födelsedatum
     val birthDate = createBirthDate(
@@ -113,9 +127,10 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Tillbaka till inloggningsskärmen
+        // Tillbaka till föregående skärm
         TextButton(
             onClick = onBack,
+            enabled = !isLoading,
             modifier = Modifier.align(Alignment.Start)
         ) {
             Text(
@@ -127,7 +142,9 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
         // Appens logotyp
         Image(
-            painter = painterResource(Res.drawable.match55_logo),
+            painter = painterResource(
+                Res.drawable.match55_logo
+            ),
             contentDescription = "Match55+",
             modifier = Modifier
                 .fillMaxWidth()
@@ -165,7 +182,8 @@ fun RegistrationScreen(onBack: () -> Unit) {
         RegistrationField(
             value = firstName,
             onValueChange = { firstName = it },
-            label = "Förnamn"
+            label = "Förnamn",
+            enabled = formEnabled
         )
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -174,7 +192,8 @@ fun RegistrationScreen(onBack: () -> Unit) {
         RegistrationField(
             value = lastName,
             onValueChange = { lastName = it },
-            label = "Efternamn"
+            label = "Efternamn",
+            enabled = formEnabled
         )
 
         Spacer(modifier = Modifier.height(20.dp))
@@ -197,6 +216,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
             options = (today.year downTo 1900).map {
                 it.toString()
             },
+            enabled = formEnabled,
             onSelected = {
                 birthYear = it.toInt()
                 birthDay = null
@@ -212,7 +232,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
                 months[it - 1]
             },
             options = months,
-            enabled = birthYear != null,
+            enabled = formEnabled && birthYear != null,
             onSelected = {
                 birthMonth = months.indexOf(it) + 1
                 birthDay = null
@@ -228,7 +248,8 @@ fun RegistrationScreen(onBack: () -> Unit) {
             options = (1..daysInMonth).map {
                 it.toString()
             },
-            enabled = birthYear != null &&
+            enabled = formEnabled &&
+                    birthYear != null &&
                     birthMonth != null,
             onSelected = {
                 birthDay = it.toInt()
@@ -251,7 +272,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
             Text(
                 text = when {
-                    birthDate != null && birthDate > today ->
+                    birthDate > today ->
                         "Födelsedatumet kan inte ligga i framtiden."
 
                     age < 55 ->
@@ -278,19 +299,18 @@ fun RegistrationScreen(onBack: () -> Unit) {
             value = email,
             onValueChange = { email = it },
             label = "E-postadress",
-            keyboardType = KeyboardType.Email
+            keyboardType = KeyboardType.Email,
+            enabled = formEnabled
         )
 
         Spacer(modifier = Modifier.height(14.dp))
 
         // Lösenord
-        RegistrationField(
-            value = password,
-            onValueChange = { password = it },
+        RegistrationPasswordField(
+            state = passwordState,
             label = "Lösenord",
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
             passwordVisible = passwordVisible,
+            enabled = formEnabled,
             onTogglePassword = {
                 passwordVisible = !passwordVisible
             }
@@ -308,13 +328,11 @@ fun RegistrationScreen(onBack: () -> Unit) {
         Spacer(modifier = Modifier.height(14.dp))
 
         // Bekräfta lösenord
-        RegistrationField(
-            value = confirmPassword,
-            onValueChange = { confirmPassword = it },
+        RegistrationPasswordField(
+            state = confirmPasswordState,
             label = "Bekräfta lösenord",
-            keyboardType = KeyboardType.Password,
-            isPassword = true,
             passwordVisible = confirmPasswordVisible,
+            enabled = formEnabled,
             onTogglePassword = {
                 confirmPasswordVisible =
                     !confirmPasswordVisible
@@ -328,8 +346,10 @@ fun RegistrationScreen(onBack: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
+
             Checkbox(
                 checked = acceptedTerms,
+                enabled = formEnabled,
                 onCheckedChange = {
                     acceptedTerms = it
                 },
@@ -361,104 +381,294 @@ fun RegistrationScreen(onBack: () -> Unit) {
             )
         }
 
-        // Visar godkänt formulär
+        // Visar resultatet av registreringen
         if (successMessage.isNotEmpty()) {
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(16.dp))
 
-            Text(
-                text = successMessage,
-                color = Color(0xFFB8E6B8),
-                fontSize = 14.sp,
-                textAlign = TextAlign.Center
-            )
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFFB8E6B8)
+                        .copy(alpha = 0.12f)
+                )
+            ) {
+
+                Text(
+                    text = successMessage,
+                    color = Color(0xFFB8E6B8),
+                    fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 22.sp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Kontrollerar registreringsuppgifterna
-        Button(
-            onClick = {
+        // Visar registreringsknappen tills kontot skapats
+        if (!registrationComplete) {
 
-                successMessage = ""
+            Button(
+                onClick = {
 
-                val currentDate = Clock.System.todayIn(
-                    TimeZone.currentSystemDefault()
+                    if (!isLoading) {
+
+                        successMessage = ""
+
+                        val currentDate = Clock.System.todayIn(
+                            TimeZone.currentSystemDefault()
+                        )
+
+                        // Kontrollerar formulärets uppgifter
+                        errorMessage = when {
+
+                            firstName.isBlank() ->
+                                "Ange ditt förnamn."
+
+                            lastName.isBlank() ->
+                                "Ange ditt efternamn."
+
+                            birthDate == null ->
+                                "Välj ditt fullständiga födelsedatum."
+
+                            birthDate > currentDate ->
+                                "Födelsedatumet kan inte ligga i framtiden."
+
+                            calculateAge(birthDate, currentDate) < 55 ->
+                                "Du måste vara minst 55 år för att bli medlem."
+
+                            !Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""")
+                                .matches(email.trim()) ->
+                                "Ange en giltig e-postadress."
+
+                            password.length < 8 ->
+                                "Lösenordet måste innehålla minst 8 tecken."
+
+                            password != confirmPassword ->
+                                "Lösenorden matchar inte."
+
+                            !acceptedTerms ->
+                                "Du måste godkänna användarvillkoren."
+
+                            authService == null ->
+                                "Registrering är inte tillgänglig på den här enheten ännu."
+
+                            else -> ""
+                        }
+
+                        // Registrerar användaren i Firebase
+                        if (
+                            errorMessage.isEmpty() &&
+                            authService != null
+                        ) {
+
+                            isLoading = true
+
+                            coroutineScope.launch {
+
+                                try {
+
+                                    val result = authService.register(
+                                        email = email.trim(),
+                                        password = password
+                                    )
+
+                                    if (result.isSuccess) {
+
+                                        registrationComplete = true
+
+                                        // Rensar lösenorden från formuläret
+                                        passwordState.clearText()
+                                        confirmPasswordState.clearText()
+                                        passwordVisible = false
+                                        confirmPasswordVisible = false
+
+                                        // Skickar verifieringsmejl
+                                        val verificationResult =
+                                            authService.sendEmailVerification()
+
+                                        if (verificationResult.isSuccess) {
+
+                                            successMessage =
+                                                "Ditt konto har skapats!\n\n" +
+                                                        "Vi har skickat ett verifieringsmejl till ${email.trim()}.\n\n" +
+                                                        "Öppna mejlet och klicka på länken för att verifiera din e-postadress. " +
+                                                        "Kontrollera även skräpposten."
+
+                                        } else {
+
+                                            successMessage =
+                                                "Ditt konto har skapats."
+
+                                            errorMessage =
+                                                "Verifieringsmejlet kunde inte skickas. " +
+                                                        "Du behöver inte skapa ett nytt konto."
+                                        }
+
+                                        // Loggar ut användaren efter registreringen
+                                        authService.logout()
+
+                                    } else {
+
+                                        errorMessage =
+                                            getRegistrationError(
+                                                result.exceptionOrNull()
+                                            )
+                                    }
+
+                                } finally {
+
+                                    isLoading = false
+                                }
+                            }
+                        }
+                    }
+                },
+                enabled = !isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 58.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RoseGold,
+                    contentColor = Burgundy,
+                    disabledContainerColor =
+                        RoseGold.copy(alpha = 0.6f),
+                    disabledContentColor = Burgundy
                 )
+            ) {
 
-                errorMessage = when {
+                if (isLoading) {
 
-                    firstName.isBlank() ->
-                        "Ange ditt förnamn."
+                    Row(
+                        verticalAlignment =
+                            Alignment.CenterVertically,
+                        horizontalArrangement =
+                            Arrangement.Center
+                    ) {
 
-                    lastName.isBlank() ->
-                        "Ange ditt efternamn."
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            color = Burgundy,
+                            strokeWidth = 2.dp
+                        )
 
-                    birthDate == null ->
-                        "Välj ditt fullständiga födelsedatum."
+                        Spacer(modifier = Modifier.width(12.dp))
 
-                    birthDate > currentDate ->
-                        "Födelsedatumet kan inte ligga i framtiden."
+                        Text(
+                            text = "Skapar konto...",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
 
-                    calculateAge(birthDate, currentDate) < 55 ->
-                        "Du måste vara minst 55 år för att bli medlem."
+                } else {
 
-                    !Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""")
-                        .matches(email.trim()) ->
-                        "Ange en giltig e-postadress."
-
-                    password.length < 8 ->
-                        "Lösenordet måste innehålla minst 8 tecken."
-
-                    password != confirmPassword ->
-                        "Lösenorden matchar inte."
-
-                    !acceptedTerms ->
-                        "Du måste godkänna användarvillkoren."
-
-                    else -> ""
+                    Text(
+                        text = "Skapa konto",
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
+            }
 
-                if (errorMessage.isEmpty()) {
-                    successMessage =
-                        "Dina uppgifter är godkända. Registreringen är ännu inte aktiverad."
-                }
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 58.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = RoseGold,
-                contentColor = Burgundy
-            )
-        ) {
-            Text(
-                text = "Skapa konto",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
+        } else {
+
+            // Tillbaka när registreringen är klar
+            Button(
+                onClick = onBack,
+                enabled = !isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 58.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RoseGold,
+                    contentColor = Burgundy
+                )
+            ) {
+
+                Text(
+                    text = "Tillbaka",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(20.dp))
 
         // Tillbaka för befintliga användare
-        OutlinedButton(
-            onClick = onBack,
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 54.dp),
-            shape = RoundedCornerShape(16.dp),
-            border = BorderStroke(1.dp, RoseGold)
-        ) {
-            Text(
-                text = "Jag har redan ett konto",
-                color = RoseGold,
-                fontSize = 16.sp
-            )
+        if (!registrationComplete) {
+
+            OutlinedButton(
+                onClick = onBack,
+                enabled = !isLoading,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 54.dp),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, RoseGold)
+            ) {
+
+                Text(
+                    text = "Jag har redan ett konto",
+                    color = RoseGold,
+                    fontSize = 16.sp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(32.dp))
+    }
+}
+
+// Översätter vanliga registreringsfel till svenska
+private fun getRegistrationError(
+    exception: Throwable?
+): String {
+
+    val message = exception?.message
+        ?.lowercase()
+        .orEmpty()
+
+    return when {
+
+        "already in use" in message ||
+                "already exists" in message ||
+                "email_already_in_use" in message ->
+            "Det gick inte att skapa kontot. Prova att logga in eller återställa ditt lösenord."
+
+        "network" in message ||
+                "timeout" in message ||
+                "connection" in message ->
+            "Kontrollera din internetanslutning och försök igen."
+
+        "weak password" in message ||
+                "weak_password" in message ||
+                "password should" in message ->
+            "Lösenordet är för svagt. Välj ett starkare lösenord."
+
+        "invalid email" in message ||
+                "invalid_email" in message ||
+                "badly formatted" in message ->
+            "Ange en giltig e-postadress."
+
+        "too many" in message ||
+                "too_many_requests" in message ->
+            "För många försök. Vänta en stund och försök igen."
+
+        "operation_not_allowed" in message ||
+                "not enabled" in message ->
+            "Registrering med e-post är inte tillgänglig just nu."
+
+        else ->
+            "Det gick inte att skapa kontot. Försök igen senare."
     }
 }
 
@@ -498,9 +708,11 @@ fun BirthDateDropdown(
                 }
             ),
             colors = ButtonDefaults.outlinedButtonColors(
-                containerColor = Color.White.copy(alpha = 0.05f),
+                containerColor =
+                    Color.White.copy(alpha = 0.05f),
                 contentColor = Cream,
-                disabledContentColor = DustyRose.copy(alpha = 0.4f)
+                disabledContentColor =
+                    DustyRose.copy(alpha = 0.4f)
             )
         ) {
 
@@ -538,6 +750,7 @@ fun BirthDateDropdown(
 
                 DropdownMenuItem(
                     text = {
+
                         Text(
                             text = option,
                             color = Cream,
@@ -579,10 +792,10 @@ fun calculateAge(
     var age = today.year - birthDate.year
 
     val birthdayHasNotOccurred =
-        today.monthNumber < birthDate.monthNumber ||
+        today.month < birthDate.month ||
                 (
-                        today.monthNumber == birthDate.monthNumber &&
-                                today.dayOfMonth < birthDate.dayOfMonth
+                        today.month == birthDate.month &&
+                                today.day < birthDate.day
                         )
 
     if (birthdayHasNotOccurred) {
@@ -623,6 +836,30 @@ fun getDaysInMonth(
     }
 }
 
+// Gemensamma färger för formulärens inmatningsfält.
+@Composable
+private fun registrationFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedTextColor = Cream,
+    unfocusedTextColor = Cream,
+    disabledTextColor = Cream.copy(alpha = 0.7f),
+    focusedBorderColor = RoseGold,
+    unfocusedBorderColor =
+        DustyRose.copy(alpha = 0.6f),
+    disabledBorderColor =
+        DustyRose.copy(alpha = 0.3f),
+    focusedLabelColor = RoseGold,
+    unfocusedLabelColor = DustyRose,
+    disabledLabelColor =
+        DustyRose.copy(alpha = 0.6f),
+    focusedPlaceholderColor = DustyRose,
+    unfocusedPlaceholderColor = DustyRose,
+    cursorColor = RoseGold,
+    focusedContainerColor =
+        Color.White.copy(alpha = 0.05f),
+    unfocusedContainerColor =
+        Color.White.copy(alpha = 0.05f)
+)
+
 // Återanvändbart inmatningsfält
 @Composable
 fun RegistrationField(
@@ -631,63 +868,51 @@ fun RegistrationField(
     label: String,
     placeholder: String = "",
     keyboardType: KeyboardType = KeyboardType.Text,
-    isPassword: Boolean = false,
-    passwordVisible: Boolean = false,
-    onTogglePassword: () -> Unit = {}
+    enabled: Boolean = true
 ) {
-
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth(),
-        label = {
-            Text(text = label)
-        },
-        placeholder = {
-            Text(text = placeholder)
-        },
+        label = { Text(text = label) },
+        placeholder = { Text(text = placeholder) },
         singleLine = true,
         shape = RoundedCornerShape(14.dp),
-        keyboardOptions = KeyboardOptions(
-            keyboardType = keyboardType
-        ),
-        visualTransformation =
-            if (isPassword && !passwordVisible) {
-                PasswordVisualTransformation()
-            } else {
-                VisualTransformation.None
-            },
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        colors = registrationFieldColors()
+    )
+}
+
+// Lösenordsfält med Compose-komponenten för säker textinmatning.
+@Composable
+fun RegistrationPasswordField(
+    state: TextFieldState,
+    label: String,
+    passwordVisible: Boolean,
+    onTogglePassword: () -> Unit,
+    enabled: Boolean = true
+) {
+    OutlinedSecureTextField(
+        state = state,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(text = label) },
+        shape = RoundedCornerShape(14.dp),
+        textObfuscationMode = if (passwordVisible) {
+            TextObfuscationMode.Visible
+        } else {
+            TextObfuscationMode.Hidden
+        },
         trailingIcon = {
-
-            if (isPassword) {
-
-                TextButton(
-                    onClick = onTogglePassword
-                ) {
-                    Text(
-                        text = if (passwordVisible) {
-                            "Dölj"
-                        } else {
-                            "Visa"
-                        },
-                        color = RoseGold,
-                        fontSize = 13.sp
-                    )
-                }
+            TextButton(onClick = onTogglePassword, enabled = enabled) {
+                Text(
+                    text = if (passwordVisible) "Dölj" else "Visa",
+                    color = RoseGold,
+                    fontSize = 13.sp
+                )
             }
         },
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = Cream,
-            unfocusedTextColor = Cream,
-            focusedBorderColor = RoseGold,
-            unfocusedBorderColor = DustyRose.copy(alpha = 0.6f),
-            focusedLabelColor = RoseGold,
-            unfocusedLabelColor = DustyRose,
-            focusedPlaceholderColor = DustyRose,
-            unfocusedPlaceholderColor = DustyRose,
-            cursorColor = RoseGold,
-            focusedContainerColor = Color.White.copy(alpha = 0.05f),
-            unfocusedContainerColor = Color.White.copy(alpha = 0.05f)
-        )
+        colors = registrationFieldColors()
     )
 }
