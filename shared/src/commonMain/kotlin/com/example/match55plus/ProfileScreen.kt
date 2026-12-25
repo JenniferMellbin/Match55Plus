@@ -29,6 +29,7 @@ fun ProfileScreen(
     var draft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
     var savedDraft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
     var isLoading by remember(user.uid) { mutableStateOf(true) }
+    var syncStatus by remember { mutableStateOf(ProfileSyncStatus.LocalOnly) }
     var photoBusy by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var loadFailed by remember { mutableStateOf(false) }
@@ -45,7 +46,9 @@ fun ProfileScreen(
         try {
             check(user.emailVerified)
             checkNotNull(store)
-            val stored = store.load(user.uid) ?: ProfileDraft()
+            val result = store.loadResult(user.uid)
+            syncStatus = result.status
+            val stored = result.draft ?: ProfileDraft()
             draft = stored
             savedDraft = stored
         } catch (cancelled: CancellationException) {
@@ -118,7 +121,13 @@ fun ProfileScreen(
                     }
                 }
             }
-            Text("Utkastet är sparat på den här enheten. Det är inte synligt för andra.", color = DustyRose)
+            Text(
+                if (syncStatus == ProfileSyncStatus.CloudSaved)
+                    "Profilen är sparad på ditt konto. Den är privat och visas inte för andra."
+                else
+                    "Utkastet finns på den här enheten men är inte bekräftat sparat på ditt konto. Välj Redigera profil och spara igen för att försöka på nytt.",
+                color = DustyRose
+            )
             Button(
                 onClick = { preview = false },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
@@ -153,7 +162,10 @@ fun ProfileScreen(
                 update(draft.copy(interests = it))
             }
             Text("Till exempel promenader, matlagning, djur eller resor.", color = DustyRose, fontSize = 13.sp)
-            Text("Det här är ett privat utkast på den här enheten. Publicering kommer senare.", color = DustyRose)
+            Text(
+                "När du sparar försöker vi spara profilen på ditt konto. En kopia behålls på enheten. Profilen är privat.",
+                color = DustyRose
+            )
             if (error.isNotEmpty()) Text(error, color = Color(0xFFFFAAAA))
             Button(
                 enabled = enabled && !photoBusy,
@@ -168,7 +180,8 @@ fun ProfileScreen(
                         error = ""
                         scope.launch {
                             try {
-                                checkNotNull(store).save(user.uid, profile)
+                                val result = checkNotNull(store).saveResult(user.uid, profile)
+                                syncStatus = result.status
                                 draft = profile
                                 savedDraft = profile
                                 preview = true

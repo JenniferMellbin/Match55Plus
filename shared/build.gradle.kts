@@ -62,6 +62,8 @@ kotlin {
 
             // Firebase Authentication
             implementation("com.google.firebase:firebase-auth")
+            implementation("com.google.firebase:firebase-firestore")
+            implementation("com.google.firebase:firebase-storage")
 
             // Hantering av asynkrona svar från Firebase
             implementation(

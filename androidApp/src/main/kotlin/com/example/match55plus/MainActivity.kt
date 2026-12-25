@@ -15,7 +15,10 @@ class MainActivity : ComponentActivity() {
 
         // Skapar autentiseringstjänsten för Android
         val authService = AndroidAuthService()
-        val profileDraftStore = AndroidProfileDraftStore(applicationContext)
+        val profileDraftStore = SyncedProfileDraftStore(
+            local = AndroidProfileDraftStore(applicationContext),
+            remote = FirebaseProfileDraftStore()
+        )
 
         setContent {
 

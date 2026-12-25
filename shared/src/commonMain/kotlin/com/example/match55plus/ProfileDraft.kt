@@ -13,7 +13,8 @@ data class ProfileDraft(
     val introduction: String = "",
     val interests: String = "",
     val goal: RelationshipGoal? = null,
-    val photoBase64: String? = null
+    val photoBase64: String? = null,
+    val pendingSync: Boolean = false
 ) {
     fun normalized() = copy(
         displayName = displayName.trim(),
@@ -38,4 +39,14 @@ data class ProfileDraft(
 interface ProfileDraftStore {
     suspend fun load(userId: String): ProfileDraft?
     suspend fun save(userId: String, draft: ProfileDraft)
+    suspend fun loadResult(userId: String) = ProfileLoadResult(load(userId), ProfileSyncStatus.LocalOnly)
+    suspend fun saveResult(userId: String, draft: ProfileDraft): ProfileSaveResult {
+        save(userId, draft)
+        return ProfileSaveResult(ProfileSyncStatus.LocalOnly)
+    }
 }
+
+/** Status shown to the user; a local save is never reported as a cloud save. */
+enum class ProfileSyncStatus { LocalOnly, CloudSaved }
+data class ProfileLoadResult(val draft: ProfileDraft?, val status: ProfileSyncStatus)
+data class ProfileSaveResult(val status: ProfileSyncStatus)

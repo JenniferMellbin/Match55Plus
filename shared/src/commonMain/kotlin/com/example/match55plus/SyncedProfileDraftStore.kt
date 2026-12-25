@@ -1,0 +1,46 @@
+package com.example.match55plus
+
+import kotlinx.coroutines.CancellationException
+
+/** Keep unfinished uploads on disk, including across app restarts. */
+class SyncedProfileDraftStore(
+    private val local: ProfileDraftStore,
+    private val remote: ProfileDraftStore
+) : ProfileDraftStore {
+    override suspend fun load(userId: String) = loadResult(userId).draft
+    override suspend fun save(userId: String, draft: ProfileDraft) { saveResult(userId, draft) }
+
+    override suspend fun loadResult(userId: String): ProfileLoadResult {
+        val cached = local.load(userId)
+        // Never replace a newer, unsynced local edit with an older server copy.
+        if (cached?.pendingSync == true) return ProfileLoadResult(cached, ProfileSyncStatus.LocalOnly)
+        return try {
+            val cloud = remote.load(userId)
+            if (cloud == null) {
+                ProfileLoadResult(cached, ProfileSyncStatus.LocalOnly)
+            } else {
+                local.save(userId, cloud.copy(pendingSync = false))
+                ProfileLoadResult(cloud, ProfileSyncStatus.CloudSaved)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (cached == null) throw error
+            ProfileLoadResult(cached, ProfileSyncStatus.LocalOnly)
+        }
+    }
+
+    override suspend fun saveResult(userId: String, draft: ProfileDraft): ProfileSaveResult {
+        val pending = draft.normalized().copy(pendingSync = true)
+        local.save(userId, pending)
+        return try {
+            remote.save(userId, pending.copy(pendingSync = false))
+            local.save(userId, pending.copy(pendingSync = false))
+            ProfileSaveResult(ProfileSyncStatus.CloudSaved)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            ProfileSaveResult(ProfileSyncStatus.LocalOnly)
+        }
+    }
+}
