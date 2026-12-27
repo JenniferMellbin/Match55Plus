@@ -1,5 +1,6 @@
 package com.example.match55plus
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,14 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import match55plus.shared.generated.resources.Res
+import match55plus.shared.generated.resources.profile_eva
+import match55plus.shared.generated.resources.profile_lars
+import match55plus.shared.generated.resources.profile_maria
+import match55plus.shared.generated.resources.profile_anders
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -23,14 +32,14 @@ import androidx.compose.ui.unit.sp
 
 private data class ExampleProfile(
     val name: String, val age: Int, val city: String,
-    val about: String, val interests: String, val goal: RelationshipGoal
+    val about: String, val interests: String, val goal: RelationshipGoal, val portrait: DrawableResource
 )
 
 private val exampleProfiles = listOf(
-    ExampleProfile("Eva", 59, "Malmö", "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.", "Havspromenader · Matlagning · Resor", RelationshipGoal.Both),
-    ExampleProfile("Lars", 64, "Lund", "Jag gillar trädgård, utflykter och samtal som får ta sin tid. Söker nya vänner att upptäcka Skåne med.", "Trädgård · Natur · Utflykter", RelationshipGoal.Friendship),
-    ExampleProfile("Maria", 62, "Trelleborg", "Nyfiken på livet och på dig. Jag tycker om att dansa, laga middag tillsammans och skratta åt vardagen.", "Dans · Middagar · Kultur", RelationshipGoal.Love),
-    ExampleProfile("Anders", 67, "Helsingborg", "Kameran följer ofta med på mina promenader. Det vore fint att hitta sällskap till både konserter och vardagskaffet.", "Foto · Konserter · Promenader", RelationshipGoal.Both)
+    ExampleProfile("Eva", 59, "Malmö", "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.", "Havspromenader · Matlagning · Resor", RelationshipGoal.Both, Res.drawable.profile_eva),
+    ExampleProfile("Lars", 64, "Lund", "Jag gillar trädgård, utflykter och samtal som får ta sin tid. Söker nya vänner att upptäcka Skåne med.", "Trädgård · Natur · Utflykter", RelationshipGoal.Friendship, Res.drawable.profile_lars),
+    ExampleProfile("Maria", 62, "Trelleborg", "Nyfiken på livet och på dig. Jag tycker om att dansa, laga middag tillsammans och skratta åt vardagen.", "Dans · Middagar · Kultur", RelationshipGoal.Love, Res.drawable.profile_maria),
+    ExampleProfile("Anders", 67, "Helsingborg", "Kameran följer ofta med på mina promenader. Det vore fint att hitta sällskap till både konserter och vardagskaffet.", "Foto · Konserter · Promenader", RelationshipGoal.Both, Res.drawable.profile_anders)
 )
 
 @Composable
@@ -60,7 +69,7 @@ fun DiscoverScreen(onBack: () -> Unit) {
                 fontSize = 28.sp, modifier = Modifier.weight(1f))
             TextButton(onClick = onBack) { Text("Min profil", color = RoseGold) }
         }
-        Text("Exempelprofiler · Dina val sparas inte", color = DustyRose, fontSize = 12.sp)
+        Text("AI-exempelprofiler · Dina val sparas inte", color = DustyRose, fontSize = 12.sp)
         if (profile != null) {
             Surface(
                 color = Bordeaux, shape = RoundedCornerShape(24.dp),
@@ -83,9 +92,19 @@ fun DiscoverScreen(onBack: () -> Unit) {
                 Box(Modifier.fillMaxSize().background(
                     Brush.verticalGradient(listOf(DustyRose, Raspberry, Bordeaux))
                 )) {
-                    // Exempelprofilerna saknar foton. Bildytan är redo för profilbilder.
-                    Text(profile.name.take(1), fontSize = 120.sp, fontFamily = FontFamily.Serif,
-                        color = Cream.copy(alpha = 0.35f), modifier = Modifier.align(Alignment.Center))
+                    Image(
+                        painter = painterResource(profile.portrait),
+                        contentDescription = "AI-genererat porträtt av exempelprofilen ${profile.name}",
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.TopCenter,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                        0f to Burgundy.copy(alpha = 0.12f),
+                        0.45f to androidx.compose.ui.graphics.Color.Transparent,
+                        0.72f to Burgundy.copy(alpha = 0.65f),
+                        1f to Burgundy.copy(alpha = 0.95f)
+                    )))
                     Text("${index + 1} / ${profiles.size}", color = Cream,
                         modifier = Modifier.align(Alignment.TopEnd).padding(20.dp))
                     if (kotlin.math.abs(drag) > threshold) {
@@ -97,7 +116,6 @@ fun DiscoverScreen(onBack: () -> Unit) {
                     }
                     Column(
                         Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, Burgundy)))
                             .padding(20.dp).verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
