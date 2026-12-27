@@ -23,7 +23,8 @@ fun ProfileScreen(
     user: AuthUser,
     store: ProfileDraftStore?,
     photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onDiscover: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var draft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
@@ -51,6 +52,7 @@ fun ProfileScreen(
             val stored = result.draft ?: ProfileDraft()
             draft = stored
             savedDraft = stored
+            preview = stored.validationError() == null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -123,7 +125,7 @@ fun ProfileScreen(
             }
             Text(
                 if (syncStatus == ProfileSyncStatus.CloudSaved)
-                    "Profilen är sparad på ditt konto. Den är privat och visas inte för andra."
+                    "Profiltexten är sparad på ditt konto. Profilbilden finns bara på den här enheten. Profilen är privat."
                 else
                     "Utkastet finns på den här enheten men är inte bekräftat sparat på ditt konto. Välj Redigera profil och spara igen för att försöka på nytt.",
                 color = DustyRose
@@ -133,6 +135,10 @@ fun ProfileScreen(
                 modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)
             ) { Text("Redigera profil", fontSize = 17.sp) }
+            OutlinedButton(
+                onClick = onDiscover,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+            ) { Text("Upptäck profiler", color = RoseGold, fontSize = 17.sp) }
         } else {
             photoContent(draft.photoBase64, enabled, { update(draft.copy(photoBase64 = it)) }, { photoBusy = it })
             ProfileField("Profilnamn", draft.displayName, 50, enabled) { update(draft.copy(displayName = it)) }
@@ -163,7 +169,7 @@ fun ProfileScreen(
             }
             Text("Till exempel promenader, matlagning, djur eller resor.", color = DustyRose, fontSize = 13.sp)
             Text(
-                "När du sparar försöker vi spara profilen på ditt konto. En kopia behålls på enheten. Profilen är privat.",
+                "Profiltexten sparas på ditt konto när du är ansluten. Bilden sparas bara på den här enheten och följer inte med om du byter telefon. Profilen är privat.",
                 color = DustyRose
             )
             if (error.isNotEmpty()) Text(error, color = Color(0xFFFFAAAA))

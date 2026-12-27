@@ -1,74 +1,49 @@
-# Private profile storage
+# Private profiles on Spark
 
-Android stores private profile text in `privateProfiles/{uid}` and JPEG files
-in `privateProfilePhotos/{uid}/{imageId}.jpg`. No public download URLs are saved.
-Only the matching, email-verified account can access these paths under the rules
-in this repository. Other collections and paths are denied by these rules.
+The project remains on Firebase Spark. No billing upgrade is needed for this
+implementation. Firestore is used within the plan's quotas; profile photos
+remain in the app's private local draft storage and are never uploaded.
 
-## Production setup (Firestore rules deployed; Storage pending)
+## Production configuration
 
-1. Sign in to Firebase project `match55plus` with an administrator account.
-2. Inspect existing deployed rules before replacing them: merge any unrelated
-   rules that the project already needs.
-3. Enable Cloud Firestore and Cloud Storage if missing. Choose the intended EU
-   location before creating resources. Any billing upgrade requires the owner's
-   approval and must be completed by the owner.
-4. From the repository root, deploy the reviewed rules with Firebase CLI:
-   `firebase deploy --only firestore:rules,storage --project match55plus`.
-5. Save a profile in the Android app and verify the message says it was saved on
-   the account. Sign in on a second emulator/device and check text and image.
-   Do not clear the original device's app data to simulate this test.
+- Project: `match55plus`.
+- Standard Firestore `(default)` in `europe-north2` (Stockholm).
+- Owner-only rules from `firestore.rules` were published on 2026-12-25.
+- Storage is not activated or included in `firebase.json` deployment targets.
+  The unused `storage.rules` file denies all access as a defensive default.
+- `privateProfiles/{uid}` contains text and a server timestamp. `photoPath` is
+  always null for compatibility with the deployed schema. No image bytes or
+  download URLs are written to Firestore.
 
-## Local checks
+## Behavior
 
-Install this directory's dependencies using `pnpm install --frozen-lockfile`.
-From the repository root, run:
+Save writes a local draft with a durable pending marker before attempting the
+Firestore transaction. A successful cloud save confirms profile text only.
+Failures retain the local draft; save again to retry. Existing local drafts
+are uploaded only when the user presses Save.
+
+Refreshing cloud text preserves the local image for the same account. Another
+device receives text without an image. Removing or changing a local image
+does not change pictures on other devices. A missing cloud record preserves
+an existing local draft. If both cloud access and a local copy are unavailable,
+the UI shows a retry error instead of presenting a misleading empty profile.
+
+Concurrent saves on different devices use last-commit-wins for profile text.
+iOS authentication/profile integration remains a separate task.
+
+## Tests
+
+Install dependencies in this directory with `pnpm install --frozen-lockfile`.
+From the repository root:
 
 ```
-./firebase-tests/node_modules/.bin/firebase emulators:exec --project demo-match55plus --only firestore,storage 'node --test firebase-tests/rules.test.mjs'
+./gradlew :shared:testAndroidHostTest
+./firebase-tests/node_modules/.bin/firebase emulators:exec --project demo-match55plus --only firestore 'node --test firebase-tests/rules.test.mjs'
 ```
 
-This uses an isolated demo project, never the production project.
-Kotlin coordinator tests run with `./gradlew :shared:testAndroidHostTest`.
-
-## Save and recovery behavior
-
-- Save the local draft with a durable pending marker before uploading.
-- Upload the image before changing the profile document. Each upload uses a new
-  immutable object, so a failed save cannot change the image in the old profile.
-- Confirm cloud success only after Firestore acknowledges its transaction.
-- On error/timeout, keep the pending draft and show local-only status. The user
-  retries by saving again. Pending local edits win over downloaded data.
-- Existing local drafts migrate only when the user presses Save.
-- A fresh device with no cached draft shows a retry error if the server cannot
-  be read, rather than incorrectly presenting a blank account.
-- Text and image must both load successfully before replacing a local copy.
-- Simultaneous successful saves on different devices use last-commit-wins.
-- Uploaded images from replaced profiles or interrupted saves remain private in
-  Storage. Automated orphan cleanup and account deletion are not implemented;
-  deleting the picture in the profile removes its reference, not historical
-  Storage objects. Add retention cleanup before public release.
-
-The implementation is Android-only; iOS still needs its authentication and
-profile service integration.
-
-## Verification on 2026-12-25
-
-- Android debug build, shared metadata compilation and Android lint passed.
-- Seven sync coordinator tests passed; the existing test suite also passed.
-- Six Firestore/Storage emulator rule tests passed, including denial of other
-  accounts and unverified users, size limits and immutable image writes.
-- Storage activation/rules deployment and a real second-device round trip
-  remain pending verification of the billing setup and Storage configuration. Emulator tests do not establish production
-  configuration or permissions.
-
-## Firebase console progress
-
-- Created the `(default)` Standard Firestore database in `europe-north2`
-  (Stockholm) in production mode. The owner-only Firestore rules were published after explicit approval.
-- Published `firestore.rules` in the Firebase console on 2026-12-25 (console
-  version Today, 9:05 PM). Verified users can access only their own profile.
-- The user reports that the Blaze upgrade is complete. This has not yet been
-  verified in the console. Storage activation and rules deployment remain
-  pending; no end-to-end production photo sync has been confirmed.
-- Do not claim that production profile or photo synchronization is working yet.
+Rules tests use an isolated demo project, never production. Coordinator tests
+cover retry, cancellation, account isolation, fresh-device text restore and
+preservation/removal of local images. To manually verify production, save in
+the app, confirm that it reports profile text saved on the account, then check
+that a second device restores the text without the first device's picture.
+Do not clear the original device's data during this test.

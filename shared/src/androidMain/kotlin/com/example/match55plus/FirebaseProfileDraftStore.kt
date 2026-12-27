@@ -1,25 +1,20 @@
 package com.example.match55plus
 
-import android.util.Base64
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.Source
-import com.google.firebase.storage.FirebaseStorage
-import com.google.firebase.storage.StorageMetadata
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
-import java.util.UUID
 
-/** Private account data. Storage is read with authentication, never public download URLs. */
+/** Only profile text is stored in Firestore. Photos stay on the device. */
 class FirebaseProfileDraftStore : ProfileDraftStore {
     private val auth get() = FirebaseAuth.getInstance()
     private val database get() = FirebaseFirestore.getInstance()
-    private val storage get() = FirebaseStorage.getInstance()
 
     private suspend fun requireOwner(userId: String) {
         val user = requireNotNull(auth.currentUser)
@@ -32,18 +27,12 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
         requireOwner(userId)
         val doc = database.collection("privateProfiles").document(userId).get(Source.SERVER).await()
         if (!doc.exists()) return@bounded null
-        val path = doc.getString("photoPath")
-        val photo = path?.let {
-            require(it.startsWith("privateProfilePhotos/$userId/") && it.endsWith(".jpg"))
-            Base64.encodeToString(storage.reference.child(it).getBytes(MAX_PHOTO_BYTES).await(), Base64.NO_WRAP)
-        }
         ProfileDraft(
             displayName = requireNotNull(doc.getString("displayName")),
             city = doc.getString("city").orEmpty(),
             introduction = doc.getString("introduction").orEmpty(),
             interests = doc.getString("interests").orEmpty(),
-            goal = RelationshipGoal.valueOf(requireNotNull(doc.getString("goal"))),
-            photoBase64 = photo
+            goal = RelationshipGoal.valueOf(requireNotNull(doc.getString("goal")))
         ).also { require(it.validationError() == null) }
     }
 
@@ -51,27 +40,14 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
         val profile = draft.normalized()
         require(profile.validationError() == null)
         requireOwner(userId)
-        val path = profile.photoBase64?.let {
-            val bytes = Base64.decode(it, Base64.NO_WRAP)
-            require(bytes.isNotEmpty() && bytes.size <= MAX_PHOTO_BYTES)
-            val name = "privateProfilePhotos/$userId/${UUID.randomUUID()}.jpg"
-            val upload = storage.reference.child(name).putBytes(
-                bytes, StorageMetadata.Builder().setContentType("image/jpeg").build()
-            )
-            try {
-                upload.await()
-            } finally {
-                if (!upload.isComplete) upload.cancel()
-            }
-            name
-        }
         val data = mapOf(
             "displayName" to profile.displayName,
             "city" to profile.city,
             "introduction" to profile.introduction,
             "interests" to profile.interests,
             "goal" to requireNotNull(profile.goal).name,
-            "photoPath" to path,
+            // Kept null for compatibility with the deployed Firestore schema.
+            "photoPath" to null,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         // Transactions fail offline instead of leaving a queued write that could
@@ -92,7 +68,4 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
         throw IOException("Firebase svarade inte i tid", timeout)
     }
 
-    private companion object {
-        const val MAX_PHOTO_BYTES = 1024L * 1024L
-    }
 }

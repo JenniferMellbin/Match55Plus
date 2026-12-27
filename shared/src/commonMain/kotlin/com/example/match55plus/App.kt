@@ -47,7 +47,8 @@ enum class AppScreen {
     Welcome,
     Registration,
     EmailLogin,
-    Profile
+    Profile,
+    Discover
 }
 
 // Förhandsvisning av appen
@@ -85,7 +86,7 @@ fun App(
                 val user = authService.reloadUser().getOrThrow()
                 if (user.emailVerified) {
                     signedInUser = user
-                    currentScreen = AppScreen.Profile
+                    currentScreen = AppScreen.Discover
                 } else {
                     authService.logout()
                     currentScreen = AppScreen.EmailLogin
@@ -166,10 +167,18 @@ fun App(
                         onLoginSuccess = { user ->
                             if (user.emailVerified) {
                                 signedInUser = user
-                                currentScreen = AppScreen.Profile
+                                currentScreen = AppScreen.Discover
                             }
                         }
                     )
+                }
+
+                AppScreen.Discover -> {
+                    if (signedInUser?.emailVerified == true) {
+                        DiscoverScreen(onBack = { currentScreen = AppScreen.Profile })
+                    } else {
+                        LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                    }
                 }
 
                 // Profilen öppnas först efter en lyckad verifieringskontroll.
@@ -180,6 +189,7 @@ fun App(
                             user = user,
                             store = profileDraftStore,
                             photoContent = profilePhoto,
+                            onDiscover = { currentScreen = AppScreen.Discover },
                             onLogout = {
                                 authService?.logout()
                                 signedInUser = null

@@ -19,7 +19,7 @@ class SyncedProfileDraftStoreTest {
         assertEquals(ProfileSyncStatus.LocalOnly, restored.status)
     }
 
-    @Test fun retryConfirmsCloudAndNewDeviceRestoresImage(): Unit = runBlocking {
+    @Test fun retrySavesTextButKeepsImageOnlyOnOriginalDevice(): Unit = runBlocking {
         val local = MemoryStore()
         val remote = MemoryStore().apply { failSave = true }
         val store = SyncedProfileDraftStore(local, remote)
@@ -28,7 +28,9 @@ class SyncedProfileDraftStoreTest {
         assertEquals(ProfileSyncStatus.CloudSaved, store.saveResult("a", draft).status)
         assertFalse(local.values.getValue("a").pendingSync)
         val restored = SyncedProfileDraftStore(MemoryStore(), remote).loadResult("a")
-        assertEquals(draft, restored.draft)
+        assertEquals(draft.copy(photoBase64 = null), restored.draft)
+        assertEquals("photo", local.values.getValue("a").photoBase64)
+        assertNull(remote.values.getValue("a").photoBase64)
         assertEquals(ProfileSyncStatus.CloudSaved, restored.status)
     }
 
@@ -52,10 +54,12 @@ class SyncedProfileDraftStoreTest {
         assertFailsWith<IllegalStateException> { store.loadResult("b") }
     }
 
-    @Test fun removingImageIsSavedRemotely(): Unit = runBlocking {
-        val remote = MemoryStore().apply { values["a"] = draft }
-        SyncedProfileDraftStore(MemoryStore(), remote).saveResult("a", draft.copy(photoBase64 = null))
-        assertNull(remote.values.getValue("a").photoBase64)
+    @Test fun removedLocalImageIsNotRestoredFromCloud(): Unit = runBlocking {
+        val remote = MemoryStore().apply { values["a"] = draft.copy(photoBase64 = null) }
+        val local = MemoryStore().apply { values["a"] = draft }
+        val store = SyncedProfileDraftStore(local, remote)
+        store.saveResult("a", draft.copy(photoBase64 = null))
+        assertNull(store.loadResult("a").draft?.photoBase64)
     }
 
     @Test fun cancellationPreservesPendingDraft(): Unit = runBlocking {
@@ -66,6 +70,20 @@ class SyncedProfileDraftStoreTest {
         }
         assertFailsWith<CancellationException> { SyncedProfileDraftStore(local, remote).saveResult("a", draft) }
         assertTrue(local.values.getValue("a").pendingSync)
+    }
+
+    @Test fun refreshingTextPreservesOnlyThisAccountsLocalImage(): Unit = runBlocking {
+        val local = MemoryStore().apply { values["a"] = draft }
+        val remote = MemoryStore().apply {
+            values["a"] = draft.copy(displayName = "New name", photoBase64 = null)
+            values["b"] = draft.copy(photoBase64 = null)
+        }
+        val store = SyncedProfileDraftStore(local, remote)
+        val loaded = store.loadResult("a").draft
+        assertEquals("New name", loaded?.displayName)
+        assertEquals("photo", loaded?.photoBase64)
+        assertEquals(loaded, local.values["a"])
+        assertNull(store.loadResult("b").draft?.photoBase64)
     }
 
     private class MemoryStore : ProfileDraftStore {

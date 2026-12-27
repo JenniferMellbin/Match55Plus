@@ -19,8 +19,9 @@ class SyncedProfileDraftStore(
             if (cloud == null) {
                 ProfileLoadResult(cached, ProfileSyncStatus.LocalOnly)
             } else {
-                local.save(userId, cloud.copy(pendingSync = false))
-                ProfileLoadResult(cloud, ProfileSyncStatus.CloudSaved)
+                val merged = cloud.copy(photoBase64 = cached?.photoBase64, pendingSync = false)
+                local.save(userId, merged)
+                ProfileLoadResult(merged, ProfileSyncStatus.CloudSaved)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -34,7 +35,7 @@ class SyncedProfileDraftStore(
         val pending = draft.normalized().copy(pendingSync = true)
         local.save(userId, pending)
         return try {
-            remote.save(userId, pending.copy(pendingSync = false))
+            remote.save(userId, pending.copy(photoBase64 = null, pendingSync = false))
             local.save(userId, pending.copy(pendingSync = false))
             ProfileSaveResult(ProfileSyncStatus.CloudSaved)
         } catch (cancelled: CancellationException) {
