@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -38,45 +40,31 @@ fun DiscoverScreen(onBack: () -> Unit) {
     var index by remember(goal) { mutableIntStateOf(0) }
     var likes by remember(goal) { mutableIntStateOf(0) }
     var drag by remember(goal, index) { mutableFloatStateOf(0f) }
+    var showDetails by remember(goal, index) { mutableStateOf(false) }
     val threshold = with(LocalDensity.current) { 90.dp.toPx() }
+    val profile = profiles.getOrNull(index)
     fun choose(like: Boolean) {
-        if (index >= profiles.size) return
+        if (profile == null) return
         if (like) likes++
         drag = 0f
         index++
     }
 
     Column(
-        Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Burgundy, Bordeaux, Burgundy)))
-            .safeContentPadding().verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
+            .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        TextButton(onClick = onBack) { Text("Min profil", color = RoseGold) }
-        Text("Upptäck", color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 32.sp)
-        Text("Vad längtar du efter?", color = Cream, fontSize = 18.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            listOf(RelationshipGoal.Friendship, RelationshipGoal.Love).forEach { option ->
-                FilterChip(
-                    selected = goal == option,
-                    onClick = { goal = option },
-                    label = { Text(option.label, fontSize = 18.sp) },
-                    modifier = Modifier.weight(1f).heightIn(min = 54.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = Bordeaux, labelColor = Cream,
-                        selectedContainerColor = RoseGold, selectedLabelColor = Burgundy
-                    )
-                )
-            }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Upptäck", color = RoseGold, fontFamily = FontFamily.Serif,
+                fontSize = 28.sp, modifier = Modifier.weight(1f))
+            TextButton(onClick = onBack) { Text("Min profil", color = RoseGold) }
         }
-        Text("Exempelprofiler – inga riktiga personer. Dina val sparas inte och skickas inte till någon.", color = DustyRose, fontSize = 14.sp)
-        if (index < profiles.size) {
-            val profile = profiles[index]
-            Text("${index + 1} av ${profiles.size}", color = DustyRose)
+        Text("Exempelprofiler · Dina val sparas inte", color = DustyRose, fontSize = 12.sp)
+        if (profile != null) {
             Surface(
-                color = Cream, shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth()
+                color = Bordeaux, shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.fillMaxWidth().weight(1f)
                     .graphicsLayer { translationX = drag; rotationZ = (drag / threshold * 6f).coerceIn(-12f, 12f) }
                     .pointerInput(goal, index) {
                         detectHorizontalDragGestures(
@@ -92,35 +80,97 @@ fun DiscoverScreen(onBack: () -> Unit) {
                         )
                     }
             ) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Surface(color = DustyRose, shape = CircleShape, modifier = Modifier.size(100.dp).align(Alignment.CenterHorizontally)) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(profile.name.take(1), fontSize = 44.sp, fontFamily = FontFamily.Serif, color = Burgundy)
+                Box(Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(listOf(DustyRose, Raspberry, Bordeaux))
+                )) {
+                    // Exempelprofilerna saknar foton. Bildytan är redo för profilbilder.
+                    Text(profile.name.take(1), fontSize = 120.sp, fontFamily = FontFamily.Serif,
+                        color = Cream.copy(alpha = 0.35f), modifier = Modifier.align(Alignment.Center))
+                    Text("${index + 1} / ${profiles.size}", color = Cream,
+                        modifier = Modifier.align(Alignment.TopEnd).padding(20.dp))
+                    if (kotlin.math.abs(drag) > threshold) {
+                        Surface(color = Burgundy, shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.align(Alignment.TopStart).padding(20.dp)) {
+                            Text(if (drag > 0) "GILLA ♥" else "HOPPA ÖVER",
+                                color = RoseGold, modifier = Modifier.padding(12.dp))
                         }
                     }
-                    Text("${profile.name}, ${profile.age}", fontSize = 28.sp, fontFamily = FontFamily.Serif, color = Burgundy)
-                    Text(profile.city, color = Bordeaux, fontSize = 18.sp)
-                    Text("Söker ${profile.goal.label.lowercase()}", color = Bordeaux)
-                    Text(profile.about, color = Burgundy, fontSize = 18.sp, lineHeight = 27.sp)
-                    Text(profile.interests, color = Bordeaux)
-                    Text(if (drag > threshold) "Gilla →" else if (drag < -threshold) "← Hoppa över" else "Svep vänster för att hoppa över, höger för att gilla", color = Burgundy)
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = { choose(false) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                    Text("Hoppa över", color = Cream)
-                }
-                Button(onClick = { choose(true) }, modifier = Modifier.weight(1f).heightIn(min = 56.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)) {
-                    Text("Gilla")
+                    Column(
+                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, Burgundy)))
+                            .padding(20.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("${profile.name}, ${profile.age}", fontSize = 30.sp,
+                            fontFamily = FontFamily.Serif, color = Cream)
+                        Text(profile.city, color = Cream, fontSize = 18.sp)
+                        Text("Söker ${profile.goal.label.lowercase()}", color = DustyRose, fontSize = 14.sp)
+                        TextButton(onClick = { showDetails = true }, contentPadding = PaddingValues(0.dp)) {
+                            Text("Om ${profile.name}  ⓘ", color = RoseGold)
+                        }
+                    }
                 }
             }
         } else {
-            Text("Du har sett alla exempelprofiler", color = Cream, fontSize = 24.sp)
-            Text("Du gillade $likes profiler i den här förhandsvisningen.", color = DustyRose)
-            Button(onClick = { index = 0; likes = 0 }, colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)) {
-                Text("Börja om")
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Du har sett alla exempelprofiler", color = Cream, fontSize = 24.sp)
+                Spacer(Modifier.height(12.dp))
+                Text("Du gillade $likes ${if (likes == 1) "profil" else "profiler"}.", color = DustyRose)
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = { index = 0; likes = 0 },
+                    colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)) {
+                    Text("Börja om")
+                }
             }
         }
+        if (profile != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    OutlinedButton(onClick = { choose(false) }, shape = CircleShape,
+                        modifier = Modifier.size(60.dp).semantics { contentDescription = "Hoppa över" }, contentPadding = PaddingValues(0.dp)) {
+                        Text("×", fontSize = 32.sp, color = Cream)
+                    }
+                    Text("Hoppa över", color = DustyRose, fontSize = 12.sp)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Button(onClick = { choose(true) }, shape = CircleShape,
+                        modifier = Modifier.size(60.dp).semantics { contentDescription = "Gilla" }, contentPadding = PaddingValues(0.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)) {
+                        Text("♥", fontSize = 28.sp)
+                    }
+                    Text("Gilla", color = DustyRose, fontSize = 12.sp)
+                }
+            }
+        }
+        HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
+        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            listOf(RelationshipGoal.Friendship, RelationshipGoal.Love).forEach { option ->
+                FilterChip(
+                    selected = goal == option, onClick = { goal = option },
+                    label = { Text(option.label, fontSize = 18.sp) },
+                    modifier = Modifier.weight(1f).heightIn(min = 54.dp),
+                    colors = FilterChipDefaults.filterChipColors(
+                        containerColor = Bordeaux, labelColor = Cream,
+                        selectedContainerColor = RoseGold, selectedLabelColor = Burgundy
+                    )
+                )
+            }
+        }
+    }
+    if (showDetails && profile != null) {
+        AlertDialog(
+            onDismissRequest = { showDetails = false }, containerColor = Bordeaux,
+            title = { Text("${profile.name}, ${profile.age}", color = RoseGold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(profile.about, color = Cream, fontSize = 18.sp)
+                    Text(profile.interests, color = DustyRose)
+                    Text("Exempelprofil – ingen riktig person.", color = DustyRose)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showDetails = false }) { Text("Stäng", color = RoseGold) } }
+        )
     }
 }
