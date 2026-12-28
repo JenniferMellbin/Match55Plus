@@ -48,7 +48,8 @@ enum class AppScreen {
     Registration,
     EmailLogin,
     Profile,
-    Discover
+    Discover,
+    Inbox
 }
 
 // Förhandsvisning av appen
@@ -118,6 +119,12 @@ fun App(
                 return@MaterialTheme
             }
 
+            val showNavigation = signedInUser?.emailVerified == true &&
+                currentScreen in listOf(AppScreen.Discover, AppScreen.Inbox, AppScreen.Profile)
+            Column(Modifier.fillMaxSize().background(Burgundy)) {
+            Box(Modifier.weight(1f).fillMaxWidth().then(
+                if (showNavigation) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
+            )) {
             when (currentScreen) {
 
                 // Visar välkomstskärmen
@@ -173,6 +180,11 @@ fun App(
                     )
                 }
 
+                AppScreen.Inbox -> {
+                    if (signedInUser?.emailVerified == true) InboxScreen()
+                    else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                }
+
                 AppScreen.Discover -> {
                     if (signedInUser?.emailVerified == true) {
                         DiscoverScreen(onBack = { currentScreen = AppScreen.Profile })
@@ -200,6 +212,11 @@ fun App(
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                     }
                 }
+            }
+            }
+            if (showNavigation) {
+                MainNavigation(currentScreen, onSelect = { currentScreen = it })
+            }
             }
         }
     }
