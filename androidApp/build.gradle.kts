@@ -25,27 +25,94 @@ dependencies {
     debugImplementation(libs.compose.uiTooling)
 
     // Hanterar versionerna av Firebase-biblioteken
-    implementation(platform("com.google.firebase:firebase-bom:34.0.0"))
+    implementation(
+        platform("com.google.firebase:firebase-bom:34.0.0")
+    )
 
     // Firebase Authentication för användarkonton
     implementation("com.google.firebase:firebase-auth")
+
+    implementation(
+        "androidx.credentials:credentials:1.3.0"
+    )
+
+    implementation(
+        "androidx.credentials:credentials-play-services-auth:1.3.0"
+    )
+
+    implementation(
+        "com.google.android.libraries.identity.googleid:googleid:1.1.1"
+    )
+
+    implementation(
+        "com.facebook.android:facebook-login:19.1.0"
+    )
+
+    implementation(
+        "org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.2"
+    )
 }
 
 android {
+
     namespace = "com.example.match55plus"
 
+    buildFeatures {
+        buildConfig = true
+        compose = true
+        resValues = true
+    }
+
     compileSdk {
-        version = release(libs.versions.android.compileSdk.get().toInt()) {
-            minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
+        version = release(
+            libs.versions.android.compileSdk.get().toInt()
+        ) {
+            minorApiLevel =
+                libs.versions.android.compileSdkMinor.get().toInt()
         }
     }
 
     defaultConfig {
+
         applicationId = "com.example.match55plus"
-        minSdk = libs.versions.android.minSdk.get().toInt()
-        targetSdk = libs.versions.android.targetSdk.get().toInt()
+
+        minSdk =
+            libs.versions.android.minSdk.get().toInt()
+
+        targetSdk =
+            libs.versions.android.targetSdk.get().toInt()
+
         versionCode = 1
         versionName = "1.0"
+
+        // Facebook-inställningar
+        val facebookAppId = providers
+            .gradleProperty("match55.facebookAppId")
+            .orElse("")
+            .get()
+
+        val facebookClientToken = providers
+            .gradleProperty("match55.facebookClientToken")
+            .orElse("")
+            .get()
+
+        resValue(
+            "string",
+            "facebook_app_id",
+            facebookAppId
+        )
+
+        resValue(
+            "string",
+            "facebook_client_token",
+            facebookClientToken
+        )
+
+        resValue(
+            "string",
+            "fb_login_protocol_scheme",
+            "fb$facebookAppId"
+        )
     }
 
     packaging {
@@ -55,22 +122,27 @@ android {
     }
 
     buildTypes {
+
         release {
+
             isMinifyEnabled = false
 
             proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
+                getDefaultProguardFile(
+                    "proguard-android-optimize.txt"
+                ),
                 "proguard-rules.pro"
             )
         }
     }
 
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
-    }
 
-    buildFeatures {
-        compose = true
+        sourceCompatibility =
+            JavaVersion.VERSION_11
+
+        targetCompatibility =
+            JavaVersion.VERSION_11
     }
 }
+

@@ -1,6 +1,7 @@
 package com.example.match55plus
 
 import android.os.Bundle
+import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -8,10 +9,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 
 class MainActivity : ComponentActivity() {
+    private lateinit var socialSignIn: AndroidSocialSignIn
+
+    @Deprecated("Facebook SDK activity result bridge")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (!socialSignIn.onActivityResult(requestCode, resultCode, data)) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        socialSignIn = AndroidSocialSignIn(this)
 
         // Skapar autentiseringstjänsten för Android
         val authService = AndroidAuthService()
@@ -25,6 +35,7 @@ class MainActivity : ComponentActivity() {
             // Kopplar Firebase till appens gemensamma skärmar
             App(
                 authService = authService,
+                socialSignIn = socialSignIn::signIn,
                 profileDraftStore = profileDraftStore,
                 profilePhoto = { photo, editable, onChange, onBusy ->
                     AndroidProfilePhoto(photo, editable, onChange, onBusy)

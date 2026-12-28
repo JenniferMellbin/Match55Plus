@@ -28,6 +28,7 @@ import match55plus.shared.generated.resources.google_logo
 import match55plus.shared.generated.resources.apple_logo
 import match55plus.shared.generated.resources.facebook_logo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
 // Appens gemensamma färgtema
 val Burgundy = Color(0xFF350D20)
@@ -49,6 +50,7 @@ enum class AppScreen {
     EmailLogin,
     Profile,
     Discover,
+    Matches,
     Inbox
 }
 
@@ -63,6 +65,7 @@ fun AppPreview() {
 @Composable
 fun App(
     authService: AuthService? = null,
+    socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
     profileDraftStore: ProfileDraftStore? = null,
     profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
@@ -119,8 +122,15 @@ fun App(
                 return@MaterialTheme
             }
 
+
             val showNavigation = signedInUser?.emailVerified == true &&
-                currentScreen in listOf(AppScreen.Discover, AppScreen.Inbox, AppScreen.Profile)
+                    currentScreen in listOf(
+                AppScreen.Profile,
+                AppScreen.Discover,
+                AppScreen.Matches,
+                AppScreen.Inbox
+            )
+
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
                 if (showNavigation) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
@@ -131,6 +141,11 @@ fun App(
                 AppScreen.Welcome -> {
 
                     LoginScreen(
+                        socialSignIn = socialSignIn,
+                        onLoginSuccess = { user ->
+                            signedInUser = user
+                            currentScreen = AppScreen.Discover
+                        },
                         onRegisterClick = {
                             registrationPreviousScreen =
                                 AppScreen.Welcome
@@ -179,6 +194,20 @@ fun App(
                         }
                     )
                 }
+                AppScreen.Matches -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Burgundy),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Här kommer dina matchningar att visas ❤️",
+                            color = Cream,
+                            fontSize = 18.sp
+                        )
+                    }
+                }
 
                 AppScreen.Inbox -> {
                     if (signedInUser?.emailVerified == true) InboxScreen()
@@ -226,8 +255,38 @@ fun App(
 @Composable
 fun LoginScreen(
     onRegisterClick: () -> Unit,
-    onEmailLoginClick: () -> Unit
+    onEmailLoginClick: () -> Unit,
+    socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
+    onLoginSuccess: (AuthUser) -> Unit = {}
 ) {
+    val auth = LocalAuthService.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var loginMessage by remember { mutableStateOf<String?>(null) }
+    fun login(provider: SocialProvider) {
+        if (busy) return
+        if (auth == null || socialSignIn == null) {
+            loginMessage = "${provider.label}-inloggning är inte tillgänglig på den här plattformen ännu."
+            return
+        }
+        busy = true
+        loginMessage = null
+        scope.launch {
+            try {
+                onLoginSuccess(loginWithSocialProvider(auth, provider, socialSignIn))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: SocialLoginCancelledException) {
+                // A dismissed provider window is not a failed login.
+            } catch (error: SocialLoginException) {
+                loginMessage = error.message
+            } catch (_: Exception) {
+                loginMessage = "Inloggningen kunde inte slutföras. Kontrollera anslutningen och försök igen."
+            } finally {
+                busy = false
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -295,7 +354,8 @@ fun LoginScreen(
             backgroundColor = Color.White,
             textColor = Color(0xFF222222),
             logo = Res.drawable.google_logo,
-            onClick = {}
+            enabled = !busy,
+            onClick = { login(SocialProvider.Google) }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -306,7 +366,8 @@ fun LoginScreen(
             backgroundColor = Color.Black,
             textColor = Color.White,
             logo = Res.drawable.apple_logo,
-            onClick = {}
+            enabled = !busy,
+            onClick = { login(SocialProvider.Apple) }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -317,10 +378,17 @@ fun LoginScreen(
             backgroundColor = Color(0xFF1877F2),
             textColor = Color.White,
             logo = Res.drawable.facebook_logo,
-            onClick = {}
+            enabled = !busy,
+            onClick = { login(SocialProvider.Facebook) }
         )
 
         Spacer(modifier = Modifier.height(20.dp))
+
+        if (busy) {
+            CircularProgressIndicator(color = RoseGold)
+            Text("Väntar på inloggningen…", color = Cream)
+        }
+        loginMessage?.let { Text(it, color = Cream, textAlign = TextAlign.Center) }
 
         // Avdelare mellan inloggningsalternativen
         Row(
@@ -353,6 +421,7 @@ fun LoginScreen(
             text = "Registrera med e-post",
             backgroundColor = RoseGold,
             textColor = Burgundy,
+            enabled = !busy,
             onClick = onRegisterClick
         )
 
@@ -361,6 +430,7 @@ fun LoginScreen(
         // Öppnar inloggningsskärmen
         OutlinedButton(
             onClick = onEmailLoginClick,
+            enabled = !busy,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 54.dp),
@@ -409,11 +479,13 @@ fun LoginButton(
     backgroundColor: Color,
     textColor: Color,
     logo: DrawableResource? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
 
     Button(
         onClick = onClick,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 54.dp),

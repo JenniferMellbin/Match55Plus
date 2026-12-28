@@ -1,7 +1,9 @@
+
 package com.example.match55plus
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -11,7 +13,17 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import match55plus.shared.generated.resources.Res
@@ -19,164 +31,756 @@ import match55plus.shared.generated.resources.profile_eva
 import match55plus.shared.generated.resources.profile_lars
 import match55plus.shared.generated.resources.profile_maria
 import match55plus.shared.generated.resources.profile_anders
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 
 private data class ExampleProfile(
-    val name: String, val age: Int, val city: String,
-    val about: String, val interests: String, val goal: RelationshipGoal, val portrait: DrawableResource
+    val name: String,
+    val age: Int,
+    val city: String,
+    val about: String,
+    val interests: String,
+    val goal: RelationshipGoal,
+    val photos: List<DrawableResource>
 )
 
+private enum class DiscoveryFilter {
+    ALL, LOVE, FRIENDSHIP
+}
+
 private val exampleProfiles = listOf(
-    ExampleProfile("Eva", 59, "Malmö", "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.", "Havspromenader · Matlagning · Resor", RelationshipGoal.Both, Res.drawable.profile_eva),
-    ExampleProfile("Lars", 64, "Lund", "Jag gillar trädgård, utflykter och samtal som får ta sin tid. Söker nya vänner att upptäcka Skåne med.", "Trädgård · Natur · Utflykter", RelationshipGoal.Friendship, Res.drawable.profile_lars),
-    ExampleProfile("Maria", 62, "Trelleborg", "Nyfiken på livet och på dig. Jag tycker om att dansa, laga middag tillsammans och skratta åt vardagen.", "Dans · Middagar · Kultur", RelationshipGoal.Love, Res.drawable.profile_maria),
-    ExampleProfile("Anders", 67, "Helsingborg", "Kameran följer ofta med på mina promenader. Det vore fint att hitta sällskap till både konserter och vardagskaffet.", "Foto · Konserter · Promenader", RelationshipGoal.Both, Res.drawable.profile_anders)
+    ExampleProfile(
+        "Eva", 59, "Malmö",
+        "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.",
+        "Havspromenader · Matlagning · Resor",
+        RelationshipGoal.Both,
+        listOf(Res.drawable.profile_eva)
+    ),
+    ExampleProfile(
+        "Lars", 64, "Lund",
+        "Jag gillar trädgård, utflykter och samtal som får ta sin tid. Söker nya vänner att upptäcka Skåne med.",
+        "Trädgård · Natur · Utflykter",
+        RelationshipGoal.Friendship,
+        listOf(Res.drawable.profile_lars)
+    ),
+    ExampleProfile(
+        "Maria", 62, "Trelleborg",
+        "Nyfiken på livet och på dig. Jag tycker om att dansa, laga middag tillsammans och skratta åt vardagen.",
+        "Dans · Middagar · Kultur",
+        RelationshipGoal.Love,
+        listOf(Res.drawable.profile_maria)
+    ),
+    ExampleProfile(
+        "Anders", 67, "Helsingborg",
+        "Kameran följer ofta med på mina promenader. Det vore fint att hitta sällskap till både konserter och vardagskaffet.",
+        "Foto · Konserter · Promenader",
+        RelationshipGoal.Both,
+        listOf(Res.drawable.profile_anders)
+    )
 )
 
 @Composable
 fun DiscoverScreen(onBack: () -> Unit) {
-    val profiles = exampleProfiles
+
+    // Aktiva sökfilter
+    var minAge by remember { mutableIntStateOf(55) }
+    var maxAge by remember { mutableIntStateOf(85) }
+    var selectedFilter by remember {
+        mutableStateOf(DiscoveryFilter.ALL)
+    }
+
+    var showFilters by remember { mutableStateOf(false) }
+
+    // Profiler som matchar sökfiltret
+    val filteredProfiles = exampleProfiles.filter { profile ->
+        val ageMatches = profile.age in minAge..maxAge
+
+        val goalMatches = when (selectedFilter) {
+            DiscoveryFilter.ALL -> true
+            DiscoveryFilter.LOVE ->
+                profile.goal == RelationshipGoal.Love ||
+                        profile.goal == RelationshipGoal.Both
+            DiscoveryFilter.FRIENDSHIP ->
+                profile.goal == RelationshipGoal.Friendship ||
+                        profile.goal == RelationshipGoal.Both
+        }
+
+        ageMatches && goalMatches
+    }
+
     var index by remember { mutableIntStateOf(0) }
-    var showSwipeChoice by remember(index) { mutableStateOf(false) }
-    val likedGoals = remember { mutableStateListOf<RelationshipGoal>() }
-    var drag by remember(index) { mutableFloatStateOf(0f) }
-    var showDetails by remember(index) { mutableStateOf(false) }
-    val threshold = with(LocalDensity.current) { 90.dp.toPx() }
-    val profile = profiles.getOrNull(index)
-    // Demo interests stay in memory; no real matches or remote writes are created.
+
+    var photoIndex by remember(index, minAge, maxAge, selectedFilter) {
+        mutableIntStateOf(0)
+    }
+
+    var drag by remember(index, minAge, maxAge, selectedFilter) {
+        mutableFloatStateOf(0f)
+    }
+
+    var showSwipeChoice by remember(index, minAge, maxAge, selectedFilter) {
+        mutableStateOf(false)
+    }
+
+    var showFullPresentation by remember(index, minAge, maxAge, selectedFilter) {
+        mutableStateOf(false)
+    }
+
+    val likedGoals = remember {
+        mutableStateListOf<RelationshipGoal>()
+    }
+
+    val threshold = with(LocalDensity.current) {
+        90.dp.toPx()
+    }
+
+    val profile = filteredProfiles.getOrNull(index)
+
     fun choose(interest: RelationshipGoal?) {
         if (profile == null) return
-        if (interest != null) likedGoals.add(interest)
+
+        if (interest != null) {
+            likedGoals.add(interest)
+        }
+
         drag = 0f
+        showSwipeChoice = false
         index++
     }
 
     Column(
-        Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Burgundy)
+            .safeDrawingPadding()
             .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Upptäck", color = RoseGold, fontFamily = FontFamily.Serif,
-                fontSize = 28.sp, modifier = Modifier.weight(1f))
-            TextButton(onClick = onBack) { Text("Min profil", color = RoseGold) }
+
+        // Sidans rubrik och filterknapp
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+
+            Text(
+                text = "Upptäck",
+                color = RoseGold,
+                fontFamily = FontFamily.Serif,
+                fontSize = 28.sp,
+                modifier = Modifier.weight(1f)
+            )
+
+            TextButton(
+                onClick = { showFilters = true }
+            ) {
+                Text(
+                    text = "⚙ Filter",
+                    color = RoseGold,
+                    fontSize = 16.sp
+                )
+            }
         }
-        Text("AI-exempelprofiler · Dina val sparas inte", color = DustyRose, fontSize = 12.sp)
+
+        Text(
+            text = "AI-exempelprofiler · Dina val sparas inte",
+            color = DustyRose,
+            fontSize = 12.sp
+        )
+
         if (profile != null) {
+
             Surface(
-                color = Bordeaux, shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth().weight(1f)
-                    .graphicsLayer { translationX = drag; rotationZ = (drag / threshold * 6f).coerceIn(-12f, 12f) }
-                    .pointerInput(index) {
+                color = Bordeaux,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .graphicsLayer {
+                        translationX = drag
+                        rotationZ = (drag / threshold * 6f)
+                            .coerceIn(-12f, 12f)
+                    }
+                    .pointerInput(index, minAge, maxAge, selectedFilter) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 when {
-                                    drag > threshold -> { drag = 0f; showSwipeChoice = true }
+                                    drag > threshold -> {
+                                        drag = 0f
+                                        showSwipeChoice = true
+                                    }
                                     drag < -threshold -> choose(null)
                                     else -> drag = 0f
                                 }
                             },
                             onDragCancel = { drag = 0f },
                             onHorizontalDrag = { change, amount ->
-                                change.consume(); drag += amount
+                                change.consume()
+                                drag += amount
                             }
                         )
                     }
             ) {
-                Box(Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(listOf(DustyRose, Raspberry, Bordeaux))
-                )) {
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(DustyRose, Raspberry, Bordeaux)
+                            )
+                        )
+                ) {
+
+                    val currentPhoto =
+                        profile.photos.getOrNull(photoIndex)
+                            ?: profile.photos.first()
+
                     Image(
-                        painter = painterResource(profile.portrait),
-                        contentDescription = "AI-genererat porträtt av exempelprofilen ${profile.name}",
+                        painter = painterResource(currentPhoto),
+                        contentDescription = "Bild ${photoIndex + 1} av ${profile.name}",
                         contentScale = ContentScale.Crop,
                         alignment = Alignment.TopCenter,
                         modifier = Modifier.fillMaxSize()
                     )
-                    Box(Modifier.matchParentSize().background(Brush.verticalGradient(
-                        0f to Burgundy.copy(alpha = 0.12f),
-                        0.45f to androidx.compose.ui.graphics.Color.Transparent,
-                        0.72f to Burgundy.copy(alpha = 0.65f),
-                        1f to Burgundy.copy(alpha = 0.95f)
-                    )))
-                    Text("${index + 1} / ${profiles.size}", color = Cream,
-                        modifier = Modifier.align(Alignment.TopEnd).padding(20.dp))
-                    if (kotlin.math.abs(drag) > threshold) {
-                        Surface(color = Burgundy, shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.align(Alignment.TopStart).padding(20.dp)) {
-                            Text(if (drag > 0) "VÄLJ INTRESSE" else "HOPPA ÖVER",
-                                color = RoseGold, modifier = Modifier.padding(12.dp))
+
+                    // Mörk toning för läsbar text
+                    if (photoIndex == 0) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        0.4f to Color.Transparent,
+                                        0.72f to Burgundy.copy(alpha = 0.7f),
+                                        1f to Burgundy.copy(alpha = 0.97f)
+                                    )
+                                )
+                        )
+                    }
+
+                    // Tryck vänster/höger för bildbyte
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(
+                                bottom = if (photoIndex == 0) 190.dp else 0.dp
+                            )
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable {
+                                    if (photoIndex > 0) photoIndex--
+                                }
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .clickable {
+                                    if (photoIndex < profile.photos.lastIndex) {
+                                        photoIndex++
+                                    }
+                                }
+                        )
+                    }
+
+                    // Indikatorer för flera bilder
+                    if (profile.photos.size > 1) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter)
+                                .padding(12.dp),
+                            horizontalArrangement =
+                                Arrangement.spacedBy(5.dp)
+                        ) {
+                            profile.photos.forEachIndexed { imageIndex, _ ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(4.dp)
+                                        .background(
+                                            if (imageIndex == photoIndex) {
+                                                Cream
+                                            } else {
+                                                Cream.copy(alpha = 0.35f)
+                                            },
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                )
+                            }
                         }
                     }
-                    Column(
-                        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                            .padding(20.dp).verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text("${profile.name}, ${profile.age}", fontSize = 30.sp,
-                            fontFamily = FontFamily.Serif, color = Cream)
-                        Text(profile.city, color = Cream, fontSize = 18.sp)
-                        Text("Söker ${profile.goal.label.lowercase()}", color = DustyRose, fontSize = 14.sp)
-                        TextButton(onClick = { showDetails = true }, contentPadding = PaddingValues(0.dp)) {
-                            Text("Om ${profile.name}  ⓘ", color = RoseGold)
+
+                    // Presentation endast på första bilden
+                    if (photoIndex == 0) {
+
+                        Column(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(8.dp)
+                        ) {
+
+                            Text(
+                                text = "${profile.name}, ${profile.age}",
+                                color = Cream,
+                                fontSize = 32.sp,
+                                fontFamily = FontFamily.Serif,
+                                fontWeight = FontWeight.Bold
+                            )
+
+                            Text(
+                                text = profile.city,
+                                color = Cream,
+                                fontSize = 18.sp
+                            )
+
+                            Text(
+                                text = "Söker ${profile.goal.label.lowercase()}",
+                                color = DustyRose,
+                                fontSize = 14.sp
+                            )
+
+                            Text(
+                                text = profile.about,
+                                color = Cream,
+                                fontSize = 16.sp,
+                                lineHeight = 23.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            TextButton(
+                                onClick = {
+                                    showFullPresentation = true
+                                },
+                                contentPadding = PaddingValues(0.dp)
+                            ) {
+                                Text(
+                                    text = "Visa mer om ${profile.name}  ⓘ",
+                                    color = RoseGold
+                                )
+                            }
+                        }
+                    }
+
+                    if (abs(drag) > threshold) {
+                        Surface(
+                            color = Burgundy,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(20.dp)
+                        ) {
+                            Text(
+                                text = if (drag > 0) {
+                                    "VÄLJ INTRESSE"
+                                } else {
+                                    "HOPPA ÖVER"
+                                },
+                                color = RoseGold,
+                                modifier = Modifier.padding(12.dp)
+                            )
                         }
                     }
                 }
             }
+
         } else {
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center,
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Du har sett alla exempelprofiler", color = Cream, fontSize = 24.sp)
-                Spacer(Modifier.height(12.dp))
-                Text("Gillade för vänskap: ${likedGoals.count { it == RelationshipGoal.Friendship }}", color = DustyRose)
-                Text("Gillade för kärlek: ${likedGoals.count { it == RelationshipGoal.Love }}", color = DustyRose)
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+
+                Text(
+                    text = if (filteredProfiles.isEmpty()) {
+                        "Inga profiler matchar dina filter"
+                    } else {
+                        "Du har sett alla profiler"
+                    },
+                    color = Cream,
+                    fontSize = 22.sp
+                )
+
                 Spacer(Modifier.height(16.dp))
-                Button(onClick = { index = 0; likedGoals.clear() },
-                    colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)) {
-                    Text("Börja om")
+
+                if (filteredProfiles.isEmpty()) {
+                    Button(
+                        onClick = { showFilters = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RoseGold,
+                            contentColor = Burgundy
+                        )
+                    ) {
+                        Text("Ändra filter")
+                    }
+                } else {
+                    Text(
+                        text = "Gillade för vänskap: ${
+                            likedGoals.count {
+                                it == RelationshipGoal.Friendship
+                            }
+                        }",
+                        color = DustyRose
+                    )
+
+                    Text(
+                        text = "Gillade för kärlek: ${
+                            likedGoals.count {
+                                it == RelationshipGoal.Love
+                            }
+                        }",
+                        color = DustyRose
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+
+                    Button(
+                        onClick = {
+                            index = 0
+                            likedGoals.clear()
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RoseGold,
+                            contentColor = Burgundy
+                        )
+                    ) {
+                        Text("Börja om")
+                    }
                 }
             }
         }
+
         if (profile != null) {
             DiscoveryActions(
                 onSkip = { choose(null) },
-                onFriendship = { choose(RelationshipGoal.Friendship) },
-                onLove = { choose(RelationshipGoal.Love) }
+                onFriendship = {
+                    choose(RelationshipGoal.Friendship)
+                },
+                onLove = {
+                    choose(RelationshipGoal.Love)
+                }
             )
         }
     }
-    if (showSwipeChoice && profile != null) {
+
+    // Filterdialog
+    if (showFilters) {
+
+        var draftMinAge by remember {
+            mutableFloatStateOf(minAge.toFloat())
+        }
+
+        var draftMaxAge by remember {
+            mutableFloatStateOf(maxAge.toFloat())
+        }
+
+        var draftFilter by remember {
+            mutableStateOf(selectedFilter)
+        }
+
         AlertDialog(
-            onDismissRequest = { showSwipeChoice = false }, containerColor = Bordeaux,
-            title = { Text("Intresse för ${profile.name}", color = RoseGold) },
-            text = { Text("Vill du visa intresse för vänskap eller kärlek?", color = Cream) },
+            onDismissRequest = { showFilters = false },
+            containerColor = Bordeaux,
+            title = {
+                Text(
+                    text = "Sökpreferenser",
+                    color = RoseGold,
+                    fontFamily = FontFamily.Serif,
+                    fontSize = 25.sp
+                )
+            },
+            text = {
+
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        rememberScrollState()
+                    ),
+                    verticalArrangement =
+                        Arrangement.spacedBy(12.dp)
+                ) {
+
+                    Text(
+                        text = "Ålder",
+                        color = Cream,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "Från ${draftMinAge.toInt()} år",
+                        color = RoseGold
+                    )
+
+                    Slider(
+                        value = draftMinAge,
+                        onValueChange = {
+                            draftMinAge = it.coerceAtMost(draftMaxAge)
+                        },
+                        valueRange = 55f..100f,
+                        steps = 44,
+                        colors = SliderDefaults.colors(
+                            thumbColor = RoseGold,
+                            activeTrackColor = RoseGold,
+                            inactiveTrackColor = DustyRose
+                        )
+                    )
+
+                    Text(
+                        text = "Till ${draftMaxAge.toInt()} år",
+                        color = RoseGold
+                    )
+
+                    Slider(
+                        value = draftMaxAge,
+                        onValueChange = {
+                            draftMaxAge = it.coerceAtLeast(draftMinAge)
+                        },
+                        valueRange = 55f..100f,
+                        steps = 44,
+                        colors = SliderDefaults.colors(
+                            thumbColor = RoseGold,
+                            activeTrackColor = RoseGold,
+                            inactiveTrackColor = DustyRose
+                        )
+                    )
+
+                    HorizontalDivider(
+                        color = DustyRose.copy(alpha = 0.3f)
+                    )
+
+                    Text(
+                        text = "Vad söker du?",
+                        color = Cream,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    FilterChoice(
+                        label = "❤️ Kärlek",
+                        selected = draftFilter == DiscoveryFilter.LOVE,
+                        onClick = {
+                            draftFilter = DiscoveryFilter.LOVE
+                        }
+                    )
+
+                    FilterChoice(
+                        label = "🤝 Vänskap",
+                        selected = draftFilter == DiscoveryFilter.FRIENDSHIP,
+                        onClick = {
+                            draftFilter = DiscoveryFilter.FRIENDSHIP
+                        }
+                    )
+
+                    FilterChoice(
+                        label = "💕 Båda",
+                        selected = draftFilter == DiscoveryFilter.ALL,
+                        onClick = {
+                            draftFilter = DiscoveryFilter.ALL
+                        }
+                    )
+
+                    HorizontalDivider(
+                        color = DustyRose.copy(alpha = 0.3f)
+                    )
+
+                    Text(
+                        text = "Avstånd",
+                        color = Cream,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = "Kommer snart när platsuppgifter finns tillgängliga.",
+                        color = DustyRose,
+                        fontSize = 13.sp
+                    )
+
+                    TextButton(
+                        onClick = {
+                            draftMinAge = 55f
+                            draftMaxAge = 85f
+                            draftFilter = DiscoveryFilter.ALL
+                        }
+                    ) {
+                        Text(
+                            text = "Återställ filter",
+                            color = RoseGold
+                        )
+                    }
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { choose(RelationshipGoal.Love) }) { Text("Kärlek", color = RoseGold) }
+                Button(
+                    onClick = {
+                        minAge = draftMinAge.toInt()
+                        maxAge = draftMaxAge.toInt()
+                        selectedFilter = draftFilter
+                        index = 0
+                        likedGoals.clear()
+                        showFilters = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RoseGold,
+                        contentColor = Burgundy
+                    )
+                ) {
+                    Text("Visa profiler")
+                }
             },
             dismissButton = {
-                TextButton(onClick = { choose(RelationshipGoal.Friendship) }) { Text("Vänskap", color = RoseGold) }
+                TextButton(
+                    onClick = { showFilters = false }
+                ) {
+                    Text("Avbryt", color = Cream)
+                }
             }
         )
     }
-    if (showDetails && profile != null) {
+
+    // Dialog för svep åt höger
+    if (showSwipeChoice && profile != null) {
         AlertDialog(
-            onDismissRequest = { showDetails = false }, containerColor = Bordeaux,
-            title = { Text("${profile.name}, ${profile.age}", color = RoseGold) },
+            onDismissRequest = {
+                showSwipeChoice = false
+            },
+            containerColor = Bordeaux,
+            title = {
+                Text(
+                    "Intresse för ${profile.name}",
+                    color = RoseGold
+                )
+            },
             text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(profile.about, color = Cream, fontSize = 18.sp)
-                    Text(profile.interests, color = DustyRose)
-                    Text("Exempelprofil – ingen riktig person.", color = DustyRose)
+                Text(
+                    "Vill du visa intresse för vänskap eller kärlek?",
+                    color = Cream
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        choose(RelationshipGoal.Love)
+                    }
+                ) {
+                    Text("Kärlek", color = RoseGold)
                 }
             },
-            confirmButton = { TextButton(onClick = { showDetails = false }) { Text("Stäng", color = RoseGold) } }
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        choose(RelationshipGoal.Friendship)
+                    }
+                ) {
+                    Text("Vänskap", color = RoseGold)
+                }
+            }
         )
+    }
+
+    // Fullständig presentation
+    if (showFullPresentation && profile != null) {
+        AlertDialog(
+            onDismissRequest = {
+                showFullPresentation = false
+            },
+            containerColor = Bordeaux,
+            title = {
+                Text(
+                    "${profile.name}, ${profile.age}",
+                    color = RoseGold
+                )
+            },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(
+                        rememberScrollState()
+                    ),
+                    verticalArrangement =
+                        Arrangement.spacedBy(16.dp)
+                ) {
+
+                    Text(
+                        text = profile.about,
+                        color = Cream,
+                        fontSize = 18.sp
+                    )
+
+                    Text(
+                        text = "Intressen",
+                        color = RoseGold,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        text = profile.interests,
+                        color = DustyRose
+                    )
+
+                    Text(
+                        text = "Exempelprofil, ingen riktig person.",
+                        color = DustyRose,
+                        fontSize = 12.sp
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFullPresentation = false
+                    }
+                ) {
+                    Text("Stäng", color = RoseGold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FilterChoice(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+        color = if (selected) RoseGold else Burgundy,
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                color = if (selected) Burgundy else Cream,
+                modifier = Modifier.weight(1f),
+                fontSize = 16.sp
+            )
+
+            if (selected) {
+                Text(
+                    text = "✓",
+                    color = Burgundy,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
     }
 }
