@@ -1,12 +1,10 @@
 package com.example.match55plus
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -24,8 +22,6 @@ import match55plus.shared.generated.resources.profile_anders
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -47,16 +43,16 @@ private val exampleProfiles = listOf(
 fun DiscoverScreen(onBack: () -> Unit) {
     val profiles = exampleProfiles
     var index by remember { mutableIntStateOf(0) }
-    var goal by remember(index) { mutableStateOf<RelationshipGoal?>(null) }
+    var showSwipeChoice by remember(index) { mutableStateOf(false) }
     val likedGoals = remember { mutableStateListOf<RelationshipGoal>() }
     var drag by remember(index) { mutableFloatStateOf(0f) }
     var showDetails by remember(index) { mutableStateOf(false) }
     val threshold = with(LocalDensity.current) { 90.dp.toPx() }
     val profile = profiles.getOrNull(index)
-    fun choose(like: Boolean) {
-        val selectedGoal = goal ?: return
+    // Demo interests stay in memory; no real matches or remote writes are created.
+    fun choose(interest: RelationshipGoal?) {
         if (profile == null) return
-        if (like) likedGoals.add(selectedGoal)
+        if (interest != null) likedGoals.add(interest)
         drag = 0f
         index++
     }
@@ -77,19 +73,18 @@ fun DiscoverScreen(onBack: () -> Unit) {
                 color = Bordeaux, shape = RoundedCornerShape(24.dp),
                 modifier = Modifier.fillMaxWidth().weight(1f)
                     .graphicsLayer { translationX = drag; rotationZ = (drag / threshold * 6f).coerceIn(-12f, 12f) }
-                    .pointerInput(goal, index) {
+                    .pointerInput(index) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 when {
-                                    goal == null -> drag = 0f
-                                    drag > threshold -> choose(true)
-                                    drag < -threshold -> choose(false)
+                                    drag > threshold -> { drag = 0f; showSwipeChoice = true }
+                                    drag < -threshold -> choose(null)
                                     else -> drag = 0f
                                 }
                             },
                             onDragCancel = { drag = 0f },
                             onHorizontalDrag = { change, amount ->
-                                if (goal != null) { change.consume(); drag += amount }
+                                change.consume(); drag += amount
                             }
                         )
                     }
@@ -115,7 +110,7 @@ fun DiscoverScreen(onBack: () -> Unit) {
                     if (kotlin.math.abs(drag) > threshold) {
                         Surface(color = Burgundy, shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.align(Alignment.TopStart).padding(20.dp)) {
-                            Text(if (drag > 0) "GILLA · ${goal?.label.orEmpty()}" else "HOPPA ÖVER",
+                            Text(if (drag > 0) "VÄLJ INTRESSE" else "HOPPA ÖVER",
                                 color = RoseGold, modifier = Modifier.padding(12.dp))
                         }
                     }
@@ -150,52 +145,25 @@ fun DiscoverScreen(onBack: () -> Unit) {
             }
         }
         if (profile != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp, Alignment.CenterHorizontally)) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    OutlinedButton(onClick = { choose(false) }, enabled = goal != null, shape = CircleShape,
-                        modifier = Modifier.size(60.dp).semantics { contentDescription = "Hoppa över" },
-                        border = BorderStroke(1.dp, RoseGold.copy(alpha = 0.65f)), contentPadding = PaddingValues(0.dp)) {
-                        Text("×", fontSize = 32.sp, color = if (goal != null) Cream else Cream.copy(alpha = 0.35f))
-                    }
-                    Text("Hoppa över", color = DustyRose, fontSize = 12.sp)
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Button(onClick = { choose(true) }, enabled = goal != null, shape = CircleShape,
-                        modifier = Modifier.size(60.dp).semantics { contentDescription = "Gilla" }, contentPadding = PaddingValues(0.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)) {
-                        Text("♥", fontSize = 28.sp)
-                    }
-                    Text("Gilla", color = DustyRose, fontSize = 12.sp)
-                }
-            }
-        }
-        if (profile != null) {
-            HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
-            Text(
-                if (goal == null) "Välj vänskap eller kärlek för ${profile.name}"
-                else "${goal?.label} valt · Gilla, hoppa över eller svep",
-                color = DustyRose, fontSize = 13.sp
+            DiscoveryActions(
+                onSkip = { choose(null) },
+                onFriendship = { choose(RelationshipGoal.Friendship) },
+                onLove = { choose(RelationshipGoal.Love) }
             )
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                listOf(RelationshipGoal.Friendship, RelationshipGoal.Love).forEach { option ->
-                    FilterChip(
-                        selected = goal == option, onClick = { goal = option },
-                        label = {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                Text(option.label, fontSize = 18.sp)
-                            }
-                        },
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, if (goal == option) RoseGold else RoseGold.copy(alpha = 0.45f)),
-                        modifier = Modifier.weight(1f).heightIn(min = 54.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            containerColor = Burgundy, labelColor = RoseGold,
-                            selectedContainerColor = RoseGold, selectedLabelColor = Burgundy
-                        )
-                    )
-                }
-            }
         }
+    }
+    if (showSwipeChoice && profile != null) {
+        AlertDialog(
+            onDismissRequest = { showSwipeChoice = false }, containerColor = Bordeaux,
+            title = { Text("Intresse för ${profile.name}", color = RoseGold) },
+            text = { Text("Vill du visa intresse för vänskap eller kärlek?", color = Cream) },
+            confirmButton = {
+                TextButton(onClick = { choose(RelationshipGoal.Love) }) { Text("Kärlek", color = RoseGold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { choose(RelationshipGoal.Friendship) }) { Text("Vänskap", color = RoseGold) }
+            }
+        )
     }
     if (showDetails && profile != null) {
         AlertDialog(
