@@ -69,7 +69,7 @@ private val matchesIcon = ImageVector.Builder(
     }
 }.build()
 
-private val messageIcon = ImageVector.Builder(
+internal val messageIcon = ImageVector.Builder(
     "Meddelanden", 24.dp, 24.dp, 24f, 24f
 ).apply {
     path(

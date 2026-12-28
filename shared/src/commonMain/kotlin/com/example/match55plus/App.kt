@@ -222,22 +222,14 @@ fun App(
                     )
                 }
                 AppScreen.Matches -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Burgundy),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Här kommer dina matchningar att visas ❤️",
-                            color = Cream,
-                            fontSize = 18.sp
-                        )
-                    }
+                    if (signedInUser?.emailVerified == true) MatchesScreen()
+                    else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
 
                 AppScreen.Inbox -> {
-                    if (signedInUser?.emailVerified == true) InboxScreen()
+                    if (signedInUser?.emailVerified == true) {
+                        InboxScreen(onShowMatches = { currentScreen = AppScreen.Matches })
+                    }
                     else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
 

@@ -27,7 +27,7 @@ private val skipIcon = ImageVector.Builder("Skip", 32.dp, 32.dp, 24f, 24f).apply
         moveTo(18f, 6f); lineTo(6f, 18f)
     }
 }.build()
-private val friendshipIcon = ImageVector.Builder("Friendship", 32.dp, 32.dp, 24f, 24f).apply {
+internal val friendshipIcon = ImageVector.Builder("Friendship", 32.dp, 32.dp, 24f, 24f).apply {
     path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round) {
         moveTo(10f, 6.5f)
         curveTo(10f, 10.5f, 4f, 10.5f, 4f, 6.5f)
@@ -40,7 +40,7 @@ private val friendshipIcon = ImageVector.Builder("Friendship", 32.dp, 32.dp, 24f
         moveTo(14f, 13f); curveTo(18f, 11f, 22f, 13f, 22f, 17f); lineTo(22f, 20f)
     }
 }.build()
-private val loveIcon = ImageVector.Builder("Love", 32.dp, 32.dp, 24f, 24f).apply {
+internal val loveIcon = ImageVector.Builder("Love", 32.dp, 32.dp, 24f, 24f).apply {
     path(fill = SolidColor(Color.Black)) {
         moveTo(12f, 21f)
         curveTo(10f, 19f, 2f, 13f, 2f, 7.5f)
