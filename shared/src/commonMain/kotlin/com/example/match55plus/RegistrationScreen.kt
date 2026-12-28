@@ -31,6 +31,7 @@ import kotlin.time.Clock
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Appens registreringsskärm
@@ -39,6 +40,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
     // Hämtar appens autentiseringstjänst
     val authService = LocalAuthService.current
+    val birthDateStore = LocalBirthDateStore.current
     val coroutineScope = rememberCoroutineScope()
 
     // Dagens datum
@@ -508,6 +510,20 @@ fun RegistrationScreen(onBack: () -> Unit) {
                                             errorMessage =
                                                 "Verifieringsmejlet kunde inte skickas. " +
                                                         "Du behöver inte skapa ett nytt konto."
+                                        }
+
+                                        // Sparar födelsedatumet privat på kontot.
+                                        // Misslyckas det frågar appen igen efter inloggningen.
+                                        val newUser = result.getOrNull()
+
+                                        if (newUser != null && birthDate != null) {
+                                            try {
+                                                birthDateStore?.save(newUser.uid, birthDate)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: Exception) {
+                                                // Kontot är skapat, så registreringen är ändå klar.
+                                            }
                                         }
 
                                         // Loggar ut användaren efter registreringen

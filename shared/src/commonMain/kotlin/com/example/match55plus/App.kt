@@ -67,12 +67,24 @@ fun App(
     authService: AuthService? = null,
     socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
     profileDraftStore: ProfileDraftStore? = null,
+    birthDateStore: BirthDateStore? = null,
     profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
-    var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
-
     var currentScreen by remember {
         mutableStateOf(AppScreen.Welcome)
+    }
+
+    var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
+
+    // Kontot som har klarat ålderskontrollen
+    var ageConfirmedFor by remember { mutableStateOf<String?>(null) }
+
+    // Loggar ut och går tillbaka till välkomstskärmen
+    fun logout() {
+        authService?.logout()
+        signedInUser = null
+        ageConfirmedFor = null
+        currentScreen = AppScreen.Welcome
     }
 
     var registrationPreviousScreen by remember {
@@ -107,7 +119,8 @@ fun App(
 
     // Delar autentiseringen med appens skärmar
     CompositionLocalProvider(
-        LocalAuthService provides authService
+        LocalAuthService provides authService,
+        LocalBirthDateStore provides birthDateStore
     ) {
 
         MaterialTheme {
@@ -122,20 +135,34 @@ fun App(
                 return@MaterialTheme
             }
 
+            // Inloggad användare på en av appens medlemsskärmar
+            val member = signedInUser?.takeIf {
+                it.emailVerified && currentScreen in listOf(
+                    AppScreen.Profile,
+                    AppScreen.Discover,
+                    AppScreen.Matches,
+                    AppScreen.Inbox
+                )
+            }
 
-            val showNavigation = signedInUser?.emailVerified == true &&
-                    currentScreen in listOf(
-                AppScreen.Profile,
-                AppScreen.Discover,
-                AppScreen.Matches,
-                AppScreen.Inbox
-            )
+            // Medlemsskärmarna öppnas först när åldern är kontrollerad
+            val needsAgeCheck = member != null && ageConfirmedFor != member.uid
+            val showNavigation = member != null && !needsAgeCheck
 
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
                 if (showNavigation) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
             )) {
-            when (currentScreen) {
+            if (member != null && needsAgeCheck) {
+                key(member.uid) {
+                    BirthDateScreen(
+                        user = member,
+                        store = birthDateStore,
+                        onConfirmed = { ageConfirmedFor = member.uid },
+                        onLogout = { logout() }
+                    )
+                }
+            } else when (currentScreen) {
 
                 // Visar välkomstskärmen
                 AppScreen.Welcome -> {
@@ -231,11 +258,7 @@ fun App(
                             store = profileDraftStore,
                             photoContent = profilePhoto,
                             onDiscover = { currentScreen = AppScreen.Discover },
-                            onLogout = {
-                                authService?.logout()
-                                signedInUser = null
-                                currentScreen = AppScreen.Welcome
-                            }
+                            onLogout = { logout() }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }

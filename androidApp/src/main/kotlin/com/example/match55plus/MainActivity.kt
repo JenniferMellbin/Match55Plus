@@ -29,6 +29,7 @@ class MainActivity : ComponentActivity() {
             local = AndroidProfileDraftStore(applicationContext),
             remote = FirebaseProfileDraftStore()
         )
+        val birthDateStore = FirebaseBirthDateStore()
 
         setContent {
 
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
                 authService = authService,
                 socialSignIn = socialSignIn::signIn,
                 profileDraftStore = profileDraftStore,
+                birthDateStore = birthDateStore,
                 profilePhoto = { photo, editable, onChange, onBusy ->
                     AndroidProfilePhoto(photo, editable, onChange, onBusy)
                 }

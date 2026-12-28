@@ -3,7 +3,9 @@ package com.example.match55plus
 import kotlinx.datetime.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RegistrationDateTest {
     @Test
@@ -12,6 +14,14 @@ class RegistrationDateTest {
         assertEquals(54, calculateAge(birthDate, LocalDate(2026, 12, 23)))
         assertEquals(55, calculateAge(birthDate, LocalDate(2026, 12, 24)))
         assertEquals(55, calculateAge(birthDate, LocalDate(2027, 1, 1)))
+    }
+
+    @Test
+    fun onlyPeopleWhoHaveTurned55AreAccepted() {
+        val today = LocalDate(2026, 12, 28)
+        assertTrue(isOldEnough(LocalDate(1971, 12, 28), today))
+        assertFalse(isOldEnough(LocalDate(1971, 12, 29), today))
+        assertFalse(isOldEnough(LocalDate(2027, 1, 1), today))
     }
 
     @Test

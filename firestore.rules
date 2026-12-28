@@ -5,6 +5,27 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == uid
         && request.auth.token.email_verified == true;
     }
+    // The rules see UTC, so allow one day of margin for the user's time zone.
+    function atLeast55(year, month, day) {
+      return (month == 2 && day == 29
+        ? timestamp.date(year + 55, 3, 1)
+        : timestamp.date(year + 55, month, day)) <= request.time + duration.value(1, 'd');
+    }
+    // Private birth date. Written once, also right after registration
+    // before the email is verified. It can't be changed from the app.
+    match /birthDates/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasAll(['year', 'month', 'day', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['year', 'month', 'day', 'createdAt'])
+        && request.resource.data.year is int && request.resource.data.year >= 1900
+        && request.resource.data.month is int
+        && request.resource.data.month >= 1 && request.resource.data.month <= 12
+        && request.resource.data.day is int
+        && request.resource.data.day >= 1 && request.resource.data.day <= 31
+        && atLeast55(request.resource.data.year, request.resource.data.month, request.resource.data.day)
+        && request.resource.data.createdAt == request.time;
+    }
     match /privateProfiles/{uid} {
       allow get, delete: if owner(uid);
       allow create, update: if owner(uid)

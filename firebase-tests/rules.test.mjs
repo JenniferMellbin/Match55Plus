@@ -40,3 +40,25 @@ test('reject invalid fields, oversized text and another accounts photo path', as
     await assertFails(setDoc(doc(owner().firestore(), 'privateProfiles/alice'), profile(change)));
   }
 });
+const birthDate = (changes = {}) => ({ year: 1960, month: 5, day: 12, createdAt: serverTimestamp(), ...changes });
+test('a new, unverified account can save its birth date once', async () => {
+  const target = doc(env.authenticatedContext('carol', { email_verified: false }).firestore(), 'birthDates/carol');
+  await assertSucceeds(getDoc(target));
+  await assertSucceeds(setDoc(target, birthDate()));
+  await assertSucceeds(getDoc(target));
+  await assertFails(setDoc(target, birthDate({ year: 1950 })));
+});
+test('a leap day birth date is accepted', async () => {
+  const target = doc(env.authenticatedContext('leap').firestore(), 'birthDates/leap');
+  await assertSucceeds(setDoc(target, birthDate({ year: 1960, month: 2, day: 29 })));
+});
+test('birth dates are private and must be at least 55 years ago', async () => {
+  for (const context of [env.authenticatedContext('bob'), env.unauthenticatedContext()]) {
+    await assertFails(getDoc(doc(context.firestore(), 'birthDates/dave')));
+    await assertFails(setDoc(doc(context.firestore(), 'birthDates/dave'), birthDate()));
+  }
+  const own = doc(env.authenticatedContext('dave').firestore(), 'birthDates/dave');
+  for (const change of [{ year: new Date().getUTCFullYear() - 54 }, { year: '1960' }, { month: 13 }, { extra: true }]) {
+    await assertFails(setDoc(own, birthDate(change)));
+  }
+});
