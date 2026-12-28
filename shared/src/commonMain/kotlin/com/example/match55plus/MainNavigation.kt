@@ -4,15 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 private val homeIcon = ImageVector.Builder("Hem", 24.dp, 24.dp, 24f, 24f).apply {
     path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.8f) {
@@ -60,22 +57,6 @@ fun MainNavigation(selected: AppScreen, onSelect: (AppScreen) -> Unit) {
                     )
                 )
             }
-        }
-    }
-}
-
-@Composable
-fun InboxScreen() {
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(24.dp)) {
-        Text("Inkorg", color = RoseGold, fontSize = 28.sp, fontFamily = FontFamily.Serif)
-        Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(inboxIcon, contentDescription = null, tint = RoseGold, modifier = Modifier.size(48.dp))
-            Spacer(Modifier.height(20.dp))
-            Text("Här kommer dina samtal att finnas", color = Cream, fontSize = 20.sp)
-            Spacer(Modifier.height(12.dp))
-            Text("Meddelanden är inte aktiverade ännu. Just nu kan du prova profilerna under Hem.",
-                color = DustyRose, fontSize = 16.sp)
         }
     }
 }
