@@ -81,6 +81,7 @@ fun App(
     val discoveryStore = remember(signedInUser?.uid) { DiscoveryStore() }
     val chatStore = remember(signedInUser?.uid) { ChatStore() }
     var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
+    var newMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
 
     // Öppnar ett samtal och minns vilken flik man kom från
@@ -162,7 +163,7 @@ fun App(
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
             val showNavigation = member != null && !needsAgeCheck &&
-                    currentScreen != AppScreen.Chat
+                    currentScreen != AppScreen.Chat && newMatch == null
 
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
@@ -266,7 +267,10 @@ fun App(
                     if (signedInUser?.emailVerified == true) {
                         DiscoverScreen(
                             store = discoveryStore,
-                            onMatch = { chatStore.addExampleMessage(it) },
+                            onMatch = {
+                                chatStore.addExampleMessage(it)
+                                newMatch = it
+                            },
                             onShowMatches = { currentScreen = AppScreen.Matches }
                         )
                     } else {
@@ -288,6 +292,21 @@ fun App(
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                     }
+                }
+            }
+
+            // Firar matchningen ovanpå Upptäck
+            newMatch?.takeIf { member != null && !needsAgeCheck }?.let { match ->
+                backHandler(true) { newMatch = null }
+                key(match.profile.name) {
+                    MatchCelebration(
+                        match = match,
+                        onMessage = {
+                            newMatch = null
+                            openChat(match)
+                        },
+                        onContinue = { newMatch = null }
+                    )
                 }
             }
             }
