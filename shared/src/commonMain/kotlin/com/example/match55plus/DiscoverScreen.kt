@@ -119,7 +119,8 @@ internal fun DiscoverScreen(
     safety: SafetyStore,
     onMatch: (ExampleMatch) -> Unit,
     onShowMatches: () -> Unit,
-    onReport: (ExampleProfile) -> Unit
+    onReport: (ExampleProfile) -> Unit,
+    onReset: () -> Unit
 ) {
 
     // Aktiva sökfilter
@@ -504,6 +505,11 @@ internal fun DiscoverScreen(
                             fontSize = 17.sp
                         )
                     }
+                }
+
+                // Börjar om från början när alla profiler är slut
+                if (!hiddenByFilter) {
+                    ResetExamplesButton(onReset, label = "Börja om igen")
                 }
             }
         }

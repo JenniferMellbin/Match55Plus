@@ -9,10 +9,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Bara för utvecklingen. Ta bort filen och anropet i App.kt innan appen släpps.
+// Bara för utvecklingen. Ta bort filen och anropen i App.kt och DiscoverScreen.kt innan appen släpps.
 // Tömmer val, matchningar, samtal och blockeringar efter en kontrollfråga.
 @Composable
-internal fun ResetExamplesButton(onReset: () -> Unit) {
+internal fun ResetExamplesButton(
+    onReset: () -> Unit,
+    label: String = "Börja om med exempelprofilerna"
+) {
     var confirm by remember { mutableStateOf(false) }
 
     OutlinedButton(
@@ -20,7 +23,7 @@ internal fun ResetExamplesButton(onReset: () -> Unit) {
         modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
     ) {
         Text(
-            "Börja om med exempelprofilerna",
+            label,
             color = RoseGold, fontSize = 17.sp, textAlign = TextAlign.Center
         )
     }

@@ -31,6 +31,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // Appens gemensamma färgtema
 val Burgundy = Color(0xFF350D20)
@@ -162,11 +163,20 @@ fun App(
         mutableStateOf(authService?.getCurrentUser() != null)
     }
 
+    // Blir sant när Firebase inte svarar i tid vid starten
+    var restoreTimedOut by remember { mutableStateOf(false) }
+    var restoreAttempt by remember { mutableIntStateOf(0) }
+
     // Kontrollera en sparad inloggning mot Firebase innan profilen öppnas igen.
-    LaunchedEffect(authService) {
+    LaunchedEffect(authService, restoreAttempt) {
         if (restoringSession && authService != null) {
             try {
-                val user = authService.reloadUser().getOrThrow()
+                val result = withTimeoutOrNull(15_000) { authService.reloadUser() }
+                if (result == null) {
+                    restoreTimedOut = true
+                    return@LaunchedEffect
+                }
+                val user = result.getOrThrow()
                 if (user.emailVerified) {
                     signedInUser = user
                     currentScreen = AppScreen.Discover
@@ -191,6 +201,21 @@ fun App(
     ) {
 
         MaterialTheme {
+
+            if (restoreTimedOut) {
+                SlowStartScreen(
+                    onRetry = {
+                        restoreTimedOut = false
+                        restoringSession = true
+                        restoreAttempt++
+                    },
+                    onLogout = {
+                        restoreTimedOut = false
+                        logout()
+                    }
+                )
+                return@MaterialTheme
+            }
 
             if (restoringSession) {
                 Box(
@@ -369,7 +394,8 @@ fun App(
                                 newMatch = it
                             },
                             onShowMatches = { currentScreen = AppScreen.Matches },
-                            onReport = { openReport(it) }
+                            onReport = { openReport(it) },
+                            onReset = { resetExamples() }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -420,6 +446,25 @@ fun App(
             }
             }
         }
+    }
+}
+
+// Visas när Firebase inte svarar vid starten, så att ingen fastnar på snurran
+@Composable
+private fun SlowStartScreen(onRetry: () -> Unit, onLogout: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 80.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        BirthDateMessage(
+            title = "Det tar lång tid",
+            text = "Vi får inget svar just nu. Kontrollera anslutningen och försök igen."
+        )
+        BirthDatePrimaryButton("Försök igen", onClick = onRetry)
+        BirthDateSecondaryButton("Logga ut", onClick = onLogout)
     }
 }
 
