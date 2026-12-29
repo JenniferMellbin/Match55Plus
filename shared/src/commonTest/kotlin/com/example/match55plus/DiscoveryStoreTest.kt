@@ -33,6 +33,18 @@ class DiscoveryStoreTest {
     }
 
     @Test
+    fun choosingBothMatchesFriendshipAndLove() {
+        val both = RelationshipGoal.Both
+        val love = RelationshipGoal.Love
+        val friendship = RelationshipGoal.Friendship
+        assertEquals(both, commonGoal(both, both))
+        assertEquals(love, commonGoal(both, love))
+        assertEquals(friendship, commonGoal(friendship, both))
+        assertNull(commonGoal(friendship, love))
+        assertNull(commonGoal(both, null))
+    }
+
+    @Test
     fun skippedProfilesCanBeShownAgainWithoutLosingMatches() {
         val store = DiscoveryStore()
         store.choose(first, null)

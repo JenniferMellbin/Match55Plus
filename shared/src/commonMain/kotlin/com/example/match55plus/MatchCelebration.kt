@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -61,7 +62,9 @@ internal fun MatchCelebration(
     onMessage: () -> Unit,
     onContinue: () -> Unit
 ) {
-    val isLove = match.goal == RelationshipGoal.Love
+    // Har båda valt Båda visas hjärtan och konfetti samtidigt
+    val showLove = match.goal != RelationshipGoal.Friendship
+    val showFriendship = match.goal != RelationshipGoal.Love
     val profile = match.profile
     val scope = rememberCoroutineScope()
 
@@ -110,7 +113,8 @@ internal fun MatchCelebration(
                 )
             }
     ) {
-        if (isLove) RisingHearts { clock.value } else Confetti { clock.value }
+        if (showLove) RisingHearts { clock.value }
+        if (showFriendship) Confetti { clock.value }
 
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp, vertical = 20.dp),
@@ -147,31 +151,33 @@ internal fun MatchCelebration(
                             .clip(CircleShape)
                             .border(4.dp, RoseGold, CircleShape)
                     )
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isLove) RoseGold else Bordeaux,
-                        contentColor = if (isLove) Burgundy else RoseGold,
-                        border = BorderStroke(4.dp, Burgundy),
-                        modifier = Modifier.align(Alignment.BottomEnd).size(66.dp).graphicsLayer {
-                            if (isLove) {
-                                // Hjärtat växer fram och slår sedan tre gånger
-                                scaleX = overshoot(phase(500f, 500f)) * heartbeat(clock.value)
-                                scaleY = scaleX
-                            } else {
-                                // Vännerna glider in från sidan
-                                val progress = phase(500f, 700f)
-                                translationX = (1f - overshoot(progress)) * 170.dp.toPx()
-                                alpha = progress
-                            }
-                        }
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                if (isLove) loveIcon else friendshipIcon,
-                                contentDescription = null,
-                                modifier = Modifier.size(34.dp)
-                            )
-                        }
+                    if (showFriendship) {
+                        CelebrationBadge(
+                            icon = friendshipIcon,
+                            color = Bordeaux,
+                            iconColor = RoseGold,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                                .offset(x = if (showLove) (-54).dp else 0.dp)
+                                .graphicsLayer {
+                                    // Vännerna glider in från sidan
+                                    val progress = phase(500f, 700f)
+                                    translationX = (1f - overshoot(progress)) * 170.dp.toPx()
+                                    alpha = progress
+                                }
+                        )
+                    }
+                    if (showLove) {
+                        CelebrationBadge(
+                            icon = loveIcon,
+                            color = RoseGold,
+                            iconColor = Burgundy,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                                .graphicsLayer {
+                                    // Hjärtat växer fram och slår sedan tre gånger
+                                    scaleX = overshoot(phase(500f, 500f)) * heartbeat(clock.value)
+                                    scaleY = scaleX
+                                }
+                        )
                     }
                 }
                 Spacer(Modifier.height(54.dp))
@@ -222,6 +228,27 @@ internal fun MatchCelebration(
                     color = DustyRose, fontSize = 15.sp, textAlign = TextAlign.Center
                 )
             }
+        }
+    }
+}
+
+// Den runda symbolen i bildens nedre kant
+@Composable
+private fun CelebrationBadge(
+    icon: ImageVector,
+    color: Color,
+    iconColor: Color,
+    modifier: Modifier
+) {
+    Surface(
+        shape = CircleShape,
+        color = color,
+        contentColor = iconColor,
+        border = BorderStroke(4.dp, Burgundy),
+        modifier = modifier.size(66.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(34.dp))
         }
     }
 }

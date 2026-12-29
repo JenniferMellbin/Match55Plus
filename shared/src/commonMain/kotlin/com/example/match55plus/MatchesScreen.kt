@@ -20,6 +20,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -137,7 +139,7 @@ private fun SectionTitle(text: String) {
     Text(text, color = RoseGold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
 }
 
-// Rund bild med en symbol för vänskap eller kärlek
+// Rund bild med symbolen för vänskap, kärlek eller båda
 @Composable
 private fun NewMatch(match: ExampleMatch, onClick: () -> Unit) {
     val isLove = match.goal == RelationshipGoal.Love
@@ -162,22 +164,34 @@ private fun NewMatch(match: ExampleMatch, onClick: () -> Unit) {
                 color = if (isLove) RoseGold else Bordeaux,
                 contentColor = if (isLove) Burgundy else RoseGold,
                 border = BorderStroke(2.dp, Burgundy),
-                modifier = Modifier.align(Alignment.BottomEnd).size(32.dp)
+                modifier = Modifier.align(Alignment.BottomEnd).height(32.dp).widthIn(min = 32.dp)
+                    .semantics { contentDescription = match.goal.label }
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        if (isLove) loveIcon else friendshipIcon,
-                        contentDescription = match.goal.label,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                GoalIcons(match.goal, Modifier.padding(horizontal = 7.dp))
             }
         }
         Text(match.profile.name, color = Cream, fontSize = 17.sp)
     }
 }
 
-// Visar vänskap eller kärlek med text, symbol och färg
+// Symbolen för vänskap, kärlek eller båda bredvid varandra
+@Composable
+private fun GoalIcons(goal: RelationshipGoal, modifier: Modifier = Modifier) {
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        if (goal != RelationshipGoal.Love) {
+            Icon(friendshipIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+        if (goal != RelationshipGoal.Friendship) {
+            Icon(loveIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+// Visar vänskap, kärlek eller båda med text, symbol och färg
 @Composable
 private fun GoalBadge(goal: RelationshipGoal) {
     val isLove = goal == RelationshipGoal.Love
@@ -192,11 +206,7 @@ private fun GoalBadge(goal: RelationshipGoal) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(
-                if (isLove) loveIcon else friendshipIcon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
+            GoalIcons(goal)
             Text(goal.label, fontSize = 15.sp)
         }
     }

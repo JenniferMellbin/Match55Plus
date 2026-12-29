@@ -7,11 +7,17 @@ private data class DiscoveryChoice(val profile: ExampleProfile, val goal: Relati
 
     // Det blir en matchning bara när båda har valt varandra för samma sak
     val match: ExampleMatch?
-        get() = if (goal != null && goal == profile.likesYouFor) {
-            ExampleMatch(profile, goal)
-        } else {
-            null
-        }
+        get() = commonGoal(goal, profile.likesYouFor)?.let { ExampleMatch(profile, it) }
+}
+
+// Räknar ut vad två personer har gemensamt, eller null om det inte blir en matchning.
+// Den som har valt båda matchar med både vänskap och kärlek.
+internal fun commonGoal(mine: RelationshipGoal?, theirs: RelationshipGoal?): RelationshipGoal? = when {
+    mine == null || theirs == null -> null
+    mine == theirs -> mine
+    mine == RelationshipGoal.Both -> theirs
+    theirs == RelationshipGoal.Both -> mine
+    else -> null
 }
 
 // Håller reda på valen i Upptäck medan appen är igång.

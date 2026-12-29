@@ -51,7 +51,7 @@ internal data class ExampleProfile(
     val goal: RelationshipGoal,
     val photos: List<DrawableResource>,
 
-    // Exempelpersonens eget val: vänskap, kärlek eller null om hen inte valde dig
+    // Exempelpersonens eget val: vänskap, kärlek, båda eller null om hen inte valde dig
     val likesYouFor: RelationshipGoal?
 )
 
@@ -70,7 +70,7 @@ internal val exampleProfiles = listOf(
             Res.drawable.profile_eva_2,
             Res.drawable.profile_eva_3
         ),
-        likesYouFor = RelationshipGoal.Friendship
+        likesYouFor = RelationshipGoal.Both
     ),
     ExampleProfile(
         "Lars", 64, "Lund",
@@ -452,11 +452,11 @@ internal fun DiscoverScreen(
                 )
 
                 if (hiddenByFilter) {
-                    DiscoverEndButton("Ändra filter") { showFilters = true }
+                    DiscoverButton("Ändra filter") { showFilters = true }
                 }
 
                 if (store.matches.isNotEmpty()) {
-                    DiscoverEndButton("Se dina matchningar", onClick = onShowMatches)
+                    DiscoverButton("Se dina matchningar", onClick = onShowMatches)
                 }
 
                 if (store.hasSkipped) {
@@ -482,6 +482,9 @@ internal fun DiscoverScreen(
                 },
                 onLove = {
                     choose(RelationshipGoal.Love)
+                },
+                onBoth = {
+                    choose(RelationshipGoal.Both)
                 }
             )
         }
@@ -675,26 +678,25 @@ internal fun DiscoverScreen(
             },
             text = {
                 Text(
-                    "Vill du visa intresse för vänskap eller kärlek?",
-                    color = Cream
+                    "Vad vill du visa intresse för?",
+                    color = Cream,
+                    fontSize = 17.sp
                 )
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        choose(RelationshipGoal.Love)
-                    }
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text("Kärlek", color = RoseGold)
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    onClick = {
+                    DiscoverButton("Vänskap") {
                         choose(RelationshipGoal.Friendship)
                     }
-                ) {
-                    Text("Vänskap", color = RoseGold)
+                    DiscoverButton("Kärlek") {
+                        choose(RelationshipGoal.Love)
+                    }
+                    DiscoverButton("Båda") {
+                        choose(RelationshipGoal.Both)
+                    }
                 }
             }
         )
@@ -759,9 +761,9 @@ internal fun DiscoverScreen(
     }
 }
 
-// Knapp som visas när profilerna är slut
+// Bred guldfärgad knapp, till exempel när profilerna är slut
 @Composable
-private fun DiscoverEndButton(text: String, onClick: () -> Unit) {
+private fun DiscoverButton(text: String, onClick: () -> Unit) {
     Button(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),

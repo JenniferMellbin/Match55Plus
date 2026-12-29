@@ -50,9 +50,14 @@ internal val loveIcon = ImageVector.Builder("Love", 32.dp, 32.dp, 24f, 24f).appl
     }
 }.build()
 
-// Raden med de tre runda knapparna i Upptäck
+// Raden med de fyra runda knapparna i Upptäck
 @Composable
-fun DiscoveryActions(onSkip: () -> Unit, onFriendship: () -> Unit, onLove: () -> Unit) {
+fun DiscoveryActions(
+    onSkip: () -> Unit,
+    onFriendship: () -> Unit,
+    onLove: () -> Unit,
+    onBoth: () -> Unit
+) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
         horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Top) {
         DiscoveryAction("Hoppa över", skipIcon, Color.Transparent, DustyRose.copy(alpha = 0.6f), RoseGold,
@@ -61,14 +66,16 @@ fun DiscoveryActions(onSkip: () -> Unit, onFriendship: () -> Unit, onLove: () ->
             Modifier.weight(1f), onFriendship)
         DiscoveryAction("Kärlek", loveIcon, RoseGold, RoseGold, Burgundy,
             Modifier.weight(1f), onLove)
+        DiscoveryAction("Båda", friendshipIcon, Bordeaux, RoseGold, RoseGold,
+            Modifier.weight(1f), onBoth, secondIcon = loveIcon)
     }
 }
 
-// En rund knapp med symbol och text. Den krymper lite när man trycker.
+// En rund knapp med en eller två symboler och text. Den krymper lite när man trycker.
 @Composable
 private fun DiscoveryAction(
     label: String, icon: ImageVector, background: Color, border: Color, tint: Color,
-    modifier: Modifier, onClick: () -> Unit
+    modifier: Modifier, onClick: () -> Unit, secondIcon: ImageVector? = null
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -83,7 +90,12 @@ private fun DiscoveryAction(
             colors = ButtonDefaults.buttonColors(containerColor = background, contentColor = tint),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 3.dp, pressedElevation = 1.dp)
         ) {
-            Icon(icon, contentDescription = label, modifier = Modifier.size(32.dp))
+            if (secondIcon == null) {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(32.dp))
+            } else {
+                Icon(icon, contentDescription = label, modifier = Modifier.size(25.dp))
+                Icon(secondIcon, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
         }
         Text(label, color = Cream, fontSize = 16.sp, textAlign = TextAlign.Center)
     }
