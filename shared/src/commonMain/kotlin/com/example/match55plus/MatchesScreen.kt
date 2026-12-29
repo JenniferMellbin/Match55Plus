@@ -62,7 +62,7 @@ internal fun MatchesScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (matches.isEmpty()) {
-                        "Inga matchningar än. Gå till Upptäck och välj Vänskap eller Kärlek."
+                        "Inga matchningar än. När du och någon annan har valt varandra i Upptäck visas personen här."
                     } else {
                         "Inga nya matchningar just nu."
                     },

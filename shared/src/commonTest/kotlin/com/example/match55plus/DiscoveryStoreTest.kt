@@ -20,10 +20,23 @@ class DiscoveryStoreTest {
     }
 
     @Test
+    fun bothMustChooseEachOtherForTheSameThing() {
+        val store = DiscoveryStore()
+        val maria = exampleProfiles.first { it.name == "Maria" }
+        val anders = exampleProfiles.first { it.name == "Anders" }
+
+        // Maria vill ha kärlek, inte vänskap. Anders har inte valt dig.
+        assertNull(store.choose(maria, RelationshipGoal.Friendship))
+        assertNull(store.choose(anders, RelationshipGoal.Love))
+        assertTrue(store.matches.isEmpty())
+        assertTrue(store.hasChosen(anders))
+    }
+
+    @Test
     fun skippedProfilesCanBeShownAgainWithoutLosingMatches() {
         val store = DiscoveryStore()
         store.choose(first, null)
-        store.choose(second, RelationshipGoal.Love)
+        store.choose(second, RelationshipGoal.Friendship)
         assertTrue(store.hasSkipped)
         store.showSkippedAgain()
         assertFalse(store.hasChosen(first))

@@ -41,7 +41,10 @@ internal data class ExampleProfile(
     val about: String,
     val interests: String,
     val goal: RelationshipGoal,
-    val photos: List<DrawableResource>
+    val photos: List<DrawableResource>,
+
+    // Exempelpersonens eget val: vänskap, kärlek eller null om hen inte valde dig
+    val likesYouFor: RelationshipGoal?
 )
 
 private enum class DiscoveryFilter {
@@ -54,28 +57,32 @@ internal val exampleProfiles = listOf(
         "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.",
         "Havspromenader · Matlagning · Resor",
         RelationshipGoal.Both,
-        listOf(Res.drawable.profile_eva)
+        listOf(Res.drawable.profile_eva),
+        likesYouFor = RelationshipGoal.Friendship
     ),
     ExampleProfile(
         "Lars", 64, "Lund",
         "Jag gillar trädgård, utflykter och samtal som får ta sin tid. Söker nya vänner att upptäcka Skåne med.",
         "Trädgård · Natur · Utflykter",
         RelationshipGoal.Friendship,
-        listOf(Res.drawable.profile_lars)
+        listOf(Res.drawable.profile_lars),
+        likesYouFor = RelationshipGoal.Friendship
     ),
     ExampleProfile(
         "Maria", 62, "Trelleborg",
         "Nyfiken på livet och på dig. Jag tycker om att dansa, laga middag tillsammans och skratta åt vardagen.",
         "Dans · Middagar · Kultur",
         RelationshipGoal.Love,
-        listOf(Res.drawable.profile_maria)
+        listOf(Res.drawable.profile_maria),
+        likesYouFor = RelationshipGoal.Love
     ),
     ExampleProfile(
         "Anders", 67, "Helsingborg",
         "Kameran följer ofta med på mina promenader. Det vore fint att hitta sällskap till både konserter och vardagskaffet.",
         "Foto · Konserter · Promenader",
         RelationshipGoal.Both,
-        listOf(Res.drawable.profile_anders)
+        listOf(Res.drawable.profile_anders),
+        likesYouFor = null
     )
 )
 

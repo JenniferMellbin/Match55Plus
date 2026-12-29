@@ -3,19 +3,26 @@ package com.example.match55plus
 import androidx.compose.runtime.mutableStateListOf
 
 // Ett val i Upptäck. goal är null när profilen hoppades över.
-private data class DiscoveryChoice(val profile: ExampleProfile, val goal: RelationshipGoal?)
+private data class DiscoveryChoice(val profile: ExampleProfile, val goal: RelationshipGoal?) {
+
+    // Det blir en matchning bara när båda har valt varandra för samma sak
+    val match: ExampleMatch?
+        get() = if (goal != null && goal == profile.likesYouFor) {
+            ExampleMatch(profile, goal)
+        } else {
+            null
+        }
+}
 
 // Håller reda på valen i Upptäck medan appen är igång.
-// Alla exempelprofiler du väljer blir matchningar direkt.
+// Exempelprofilernas egna val finns i likesYouFor i DiscoverScreen.kt.
 internal class DiscoveryStore {
 
     private val choices = mutableStateListOf<DiscoveryChoice>()
 
     // Den senaste matchningen först
     val matches: List<ExampleMatch>
-        get() = choices.mapNotNull { choice ->
-            choice.goal?.let { ExampleMatch(choice.profile, it) }
-        }.asReversed()
+        get() = choices.mapNotNull { it.match }.asReversed()
 
     val hasSkipped: Boolean
         get() = choices.any { it.goal == null }
@@ -23,11 +30,12 @@ internal class DiscoveryStore {
     fun hasChosen(profile: ExampleProfile): Boolean =
         choices.any { it.profile.name == profile.name }
 
-    // Sparar valet och returnerar matchningen, eller null om profilen hoppades över
+    // Sparar valet och returnerar matchningen, eller null om det inte blev någon
     fun choose(profile: ExampleProfile, goal: RelationshipGoal?): ExampleMatch? {
         if (hasChosen(profile)) return null
-        choices.add(DiscoveryChoice(profile, goal))
-        return goal?.let { ExampleMatch(profile, it) }
+        val choice = DiscoveryChoice(profile, goal)
+        choices.add(choice)
+        return choice.match
     }
 
     // Visar överhoppade profiler igen. Matchningarna behålls.
