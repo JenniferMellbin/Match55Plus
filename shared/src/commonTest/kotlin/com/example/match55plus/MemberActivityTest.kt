@@ -2,6 +2,7 @@ package com.example.match55plus
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Instant
 
@@ -43,7 +44,27 @@ class MemberActivityTest {
         assertEquals(listOf(eva), listOf(eva, lars).filter { Seeking.Women.includes(it.gender) })
         assertEquals(listOf(lars), listOf(eva, lars).filter { Seeking.Men.includes(it.gender) })
         assertEquals(listOf(eva, lars), listOf(eva, lars).filter { Seeking.Both.includes(it.gender) })
-        assertEquals(Seeking.Both, MemberActivity().seeking)
+        assertEquals(Seeking.Both, MemberActivity().search.seeking)
+    }
+
+    @Test
+    fun searchUsesAgeGenderAndGoal() {
+        val search = SearchPreferences(RelationshipGoal.Friendship, Seeking.Men, 60, 70)
+        assertTrue(search.matches(64, Gender.Man, RelationshipGoal.Friendship))
+        assertTrue(search.matches(64, Gender.Man, RelationshipGoal.Both))
+        assertFalse(search.matches(64, Gender.Man, RelationshipGoal.Love))
+        assertFalse(search.matches(64, Gender.Woman, RelationshipGoal.Friendship))
+        assertFalse(search.matches(59, Gender.Man, RelationshipGoal.Friendship))
+    }
+
+    @Test
+    fun interestsCanBeToggledUpToFive() {
+        assertEquals("Dans", toggleInterest("", "Dans"))
+        assertEquals("", toggleInterest("Dans", "Dans"))
+        assertEquals("Djur · Resor · Dans", toggleInterest("Djur, Resor", "Dans"))
+        val five = "Dans · Djur · Film · Konst · Musik"
+        assertEquals(five, toggleInterest(five, "Resor"))
+        assertEquals(4, parseInterests(toggleInterest(five, "Film")).size)
     }
 
     @Test

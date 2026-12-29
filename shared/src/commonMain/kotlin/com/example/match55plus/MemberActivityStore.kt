@@ -11,10 +11,10 @@ data class SavedChoice(
 data class MemberActivity(
     val choices: List<SavedChoice> = emptyList(),
     val blocked: List<String> = emptyList(),
-    val seeking: Seeking = Seeking.Both
+    val search: SearchPreferences = SearchPreferences()
 )
 
-// Sparar valen, blockeringarna och vem man vill träffa privat på användarens konto
+// Sparar valen, blockeringarna och vem man söker privat på användarens konto
 interface MemberActivityStore {
 
     // Hämtar det sparade. Ett nytt konto får tomma listor.

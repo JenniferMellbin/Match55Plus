@@ -16,7 +16,9 @@ remain in the app's private local draft storage and are never uploaded.
   download URLs are written to Firestore.
 
 - `memberActivity/{uid}` contains the member's own Discover choices, blocked
-  profiles and whom they want to meet (`seeking`). Its owner-only rule was published on 2026-12-29. Matches are
+  profiles and their search
+  preferences (`goal`, `seeking`, `minAge`, `maxAge`). The profile copy of `goal`
+  is updated when Om mig is saved. Its owner-only rule was published on 2026-12-29. Matches are
   calculated from the choices.
 - `memberChats/{uid}` contains the member's own example chats, at most the 100
   latest messages in each. Its owner-only rule was published on 2026-12-29.

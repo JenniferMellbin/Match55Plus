@@ -128,17 +128,20 @@ private fun SafetyTextButton(text: String, onClick: () -> Unit) {
     }
 }
 
-// Knappen i Min profil som visar blockerade personer och låter användaren ångra sig
+// Raden under Inställningar som visar blockerade personer och låter användaren ångra sig
 @Composable
-internal fun BlockedPeopleButton(store: SafetyStore) {
+internal fun BlockedPeopleRow(store: SafetyStore) {
     var showList by remember { mutableStateOf(false) }
 
-    OutlinedButton(
-        onClick = { showList = true },
-        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-    ) {
-        Text("Blockerade personer (${store.blocked.size})", color = RoseGold, fontSize = 17.sp)
-    }
+    ProfileRow(
+        title = "Blockerade personer",
+        description = when (val count = store.blocked.size) {
+            0 -> "Ingen är blockerad"
+            1 -> "1 person"
+            else -> "$count personer"
+        },
+        onClick = { showList = true }
+    )
 
     if (showList) {
         AlertDialog(

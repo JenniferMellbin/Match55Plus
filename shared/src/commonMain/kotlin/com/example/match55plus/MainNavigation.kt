@@ -12,7 +12,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
 
-private val profileIcon = ImageVector.Builder(
+internal val profileIcon = ImageVector.Builder(
     "Min profil", 24.dp, 24.dp, 24f, 24f
 ).apply {
     path(
@@ -51,7 +51,7 @@ private val discoverIcon = ImageVector.Builder(
     }
 }.build()
 
-private val matchesIcon = ImageVector.Builder(
+internal val matchesIcon = ImageVector.Builder(
     "Matchningar", 24.dp, 24.dp, 24f, 24f
 ).apply {
     path(

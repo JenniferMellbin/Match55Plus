@@ -86,7 +86,7 @@ fun AndroidProfilePhoto(photo: String?, editable: Boolean, onChange: (String?) -
                     Text("Ta bort bilden", color = RoseGold)
                 }
             }
-            Text("Bilden sparas bara på den här enheten när du väljer Spara och förhandsgranska.", color = DustyRose)
+            Text("Bilden sparas bara på den här enheten när du trycker på Spara.", color = DustyRose)
         }
         error?.let { Text(it, color = Cream) }
     }

@@ -31,10 +31,14 @@ service cloud.firestore {
       allow get, delete: if owner(uid);
       allow create, update: if owner(uid)
         && request.resource.data.keys().hasAll(['choices', 'blocked', 'updatedAt'])
-        && request.resource.data.keys().hasOnly(['choices', 'blocked', 'seeking', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['choices', 'blocked', 'seeking', 'goal', 'minAge', 'maxAge', 'updatedAt'])
         && request.resource.data.choices is list && request.resource.data.choices.size() <= 500
         && request.resource.data.blocked is list && request.resource.data.blocked.size() <= 500
         && request.resource.data.get('seeking', 'Both') in ['Women', 'Men', 'Both']
+        && request.resource.data.get('goal', 'Both') in ['Love', 'Friendship', 'Both']
+        && request.resource.data.get('minAge', 55) is int && request.resource.data.get('minAge', 55) >= 55
+        && request.resource.data.get('maxAge', 85) is int && request.resource.data.get('maxAge', 85) <= 100
+        && request.resource.data.get('minAge', 55) <= request.resource.data.get('maxAge', 85)
         && request.resource.data.updatedAt == request.time;
     }
     // Private example chats. Only the owner can read or change them.

@@ -58,10 +58,6 @@ internal data class ExampleProfile(
     val gender: Gender
 )
 
-private enum class DiscoveryFilter {
-    ALL, LOVE, FRIENDSHIP
-}
-
 // De första exempelprofilerna. Resten finns i MoreExampleProfiles.kt.
 internal val firstExampleProfiles = listOf(
     ExampleProfile(
@@ -123,38 +119,19 @@ internal val firstExampleProfiles = listOf(
 internal fun DiscoverScreen(
     store: DiscoveryStore,
     safety: SafetyStore,
-    seeking: Seeking,
-    onSeekingChange: (Seeking) -> Unit,
+    search: SearchPreferences,
+    onSearchChange: (SearchPreferences) -> Unit,
     onMatch: (ExampleMatch) -> Unit,
     onShowMatches: () -> Unit,
     onReport: (ExampleProfile) -> Unit,
     onReset: () -> Unit
 ) {
 
-    // Aktiva sökfilter
-    var minAge by remember { mutableIntStateOf(55) }
-    var maxAge by remember { mutableIntStateOf(85) }
-    var selectedFilter by remember {
-        mutableStateOf(DiscoveryFilter.ALL)
-    }
-
     var showFilters by remember { mutableStateOf(false) }
 
     // Profiler som matchar sökfiltret och som du inte har valt än
     val filteredProfiles = exampleProfiles.filter { profile ->
-        val ageMatches = profile.age in minAge..maxAge
-
-        val goalMatches = when (selectedFilter) {
-            DiscoveryFilter.ALL -> true
-            DiscoveryFilter.LOVE ->
-                profile.goal == RelationshipGoal.Love ||
-                        profile.goal == RelationshipGoal.Both
-            DiscoveryFilter.FRIENDSHIP ->
-                profile.goal == RelationshipGoal.Friendship ||
-                        profile.goal == RelationshipGoal.Both
-        }
-
-        ageMatches && goalMatches && seeking.includes(profile.gender) &&
+        search.matches(profile.age, profile.gender, profile.goal) &&
                 !store.hasChosen(profile) && !safety.isBlocked(profile)
     }
 
@@ -162,23 +139,23 @@ internal fun DiscoverScreen(
     val profile = filteredProfiles.firstOrNull()
     val profileName = profile?.name
 
-    var photoIndex by remember(profileName, minAge, maxAge, selectedFilter) {
+    var photoIndex by remember(profileName, search) {
         mutableIntStateOf(0)
     }
 
-    var drag by remember(profileName, minAge, maxAge, selectedFilter) {
+    var drag by remember(profileName, search) {
         mutableFloatStateOf(0f)
     }
 
-    var showSwipeChoice by remember(profileName, minAge, maxAge, selectedFilter) {
+    var showSwipeChoice by remember(profileName, search) {
         mutableStateOf(false)
     }
 
-    var showFullPresentation by remember(profileName, minAge, maxAge, selectedFilter) {
+    var showFullPresentation by remember(profileName, search) {
         mutableStateOf(false)
     }
 
-    var showSafety by remember(profileName, minAge, maxAge, selectedFilter) {
+    var showSafety by remember(profileName, search) {
         mutableStateOf(false)
     }
 
@@ -248,7 +225,7 @@ internal fun DiscoverScreen(
                         rotationZ = (drag / threshold * 6f)
                             .coerceIn(-12f, 12f)
                     }
-                    .pointerInput(profileName, minAge, maxAge, selectedFilter) {
+                    .pointerInput(profileName, search) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 when {
@@ -516,10 +493,8 @@ internal fun DiscoverScreen(
                     }
                 }
 
-                // Börjar om från början när alla profiler är slut
-                if (!hiddenByFilter) {
-                    ResetExamplesButton(onReset, label = "Börja om igen")
-                }
+                // Finns alltid när det inte finns fler att visa, även när filtret döljer någon
+                ResetExamplesButton(onReset, label = "Börja om igen")
             }
         }
 
@@ -542,26 +517,15 @@ internal fun DiscoverScreen(
     // Filterdialog
     if (showFilters) {
 
-        var draftMinAge by remember {
-            mutableFloatStateOf(minAge.toFloat())
-        }
-
-        var draftMaxAge by remember {
-            mutableFloatStateOf(maxAge.toFloat())
-        }
-
-        var draftFilter by remember {
-            mutableStateOf(selectedFilter)
-        }
-
-        var draftSeeking by remember { mutableStateOf(seeking) }
+        // Ändringarna gäller först när man trycker på Visa profiler
+        var draftSearch by remember { mutableStateOf(search) }
 
         AlertDialog(
             onDismissRequest = { showFilters = false },
             containerColor = Bordeaux,
             title = {
                 Text(
-                    text = "Sökpreferenser",
+                    text = "Vem jag söker",
                     color = RoseGold,
                     fontFamily = FontFamily.Serif,
                     fontSize = 25.sp
@@ -577,99 +541,8 @@ internal fun DiscoverScreen(
                         Arrangement.spacedBy(12.dp)
                 ) {
 
-                    Text(
-                        text = "Ålder",
-                        color = Cream,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "Från ${draftMinAge.toInt()} år",
-                        color = RoseGold
-                    )
-
-                    Slider(
-                        value = draftMinAge,
-                        onValueChange = {
-                            draftMinAge = it.coerceAtMost(draftMaxAge)
-                        },
-                        valueRange = 55f..100f,
-                        steps = 44,
-                        colors = SliderDefaults.colors(
-                            thumbColor = RoseGold,
-                            activeTrackColor = RoseGold,
-                            inactiveTrackColor = DustyRose
-                        )
-                    )
-
-                    Text(
-                        text = "Till ${draftMaxAge.toInt()} år",
-                        color = RoseGold
-                    )
-
-                    Slider(
-                        value = draftMaxAge,
-                        onValueChange = {
-                            draftMaxAge = it.coerceAtLeast(draftMinAge)
-                        },
-                        valueRange = 55f..100f,
-                        steps = 44,
-                        colors = SliderDefaults.colors(
-                            thumbColor = RoseGold,
-                            activeTrackColor = RoseGold,
-                            inactiveTrackColor = DustyRose
-                        )
-                    )
-
-                    HorizontalDivider(
-                        color = DustyRose.copy(alpha = 0.3f)
-                    )
-
-                    Text(
-                        text = "Vad söker du?",
-                        color = Cream,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    FilterChoice(
-                        label = "❤️ Kärlek",
-                        selected = draftFilter == DiscoveryFilter.LOVE,
-                        onClick = {
-                            draftFilter = DiscoveryFilter.LOVE
-                        }
-                    )
-
-                    FilterChoice(
-                        label = "🤝 Vänskap",
-                        selected = draftFilter == DiscoveryFilter.FRIENDSHIP,
-                        onClick = {
-                            draftFilter = DiscoveryFilter.FRIENDSHIP
-                        }
-                    )
-
-                    FilterChoice(
-                        label = "💕 Båda",
-                        selected = draftFilter == DiscoveryFilter.ALL,
-                        onClick = {
-                            draftFilter = DiscoveryFilter.ALL
-                        }
-                    )
-
-                    HorizontalDivider(
-                        color = DustyRose.copy(alpha = 0.3f)
-                    )
-
-                    // Samma inställning som i Min profil
-                    Text(
-                        text = "Vem vill du träffa?",
-                        color = Cream,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    SeekingChoice(draftSeeking, onSelect = { draftSeeking = it })
+                    // Samma val som under Vem jag söker i Min profil
+                    SearchFields(draftSearch, onChange = { draftSearch = it })
 
                     HorizontalDivider(
                         color = DustyRose.copy(alpha = 0.3f)
@@ -690,10 +563,7 @@ internal fun DiscoverScreen(
 
                     TextButton(
                         onClick = {
-                            draftMinAge = 55f
-                            draftMaxAge = 85f
-                            draftFilter = DiscoveryFilter.ALL
-                            draftSeeking = Seeking.Both
+                            draftSearch = SearchPreferences()
                         }
                     ) {
                         Text(
@@ -706,10 +576,7 @@ internal fun DiscoverScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        minAge = draftMinAge.toInt()
-                        maxAge = draftMaxAge.toInt()
-                        selectedFilter = draftFilter
-                        onSeekingChange(draftSeeking)
+                        onSearchChange(draftSearch)
                         showFilters = false
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -871,41 +738,5 @@ private fun DiscoverButton(text: String, onClick: () -> Unit) {
         )
     ) {
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-// Ett val i filterrutan, med en bock när det är valt
-@Composable
-private fun FilterChoice(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        color = if (selected) RoseGold else Burgundy,
-        shape = RoundedCornerShape(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label,
-                color = if (selected) Burgundy else Cream,
-                modifier = Modifier.weight(1f),
-                fontSize = 16.sp
-            )
-
-            if (selected) {
-                Text(
-                    text = "✓",
-                    color = Burgundy,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
     }
 }

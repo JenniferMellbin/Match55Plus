@@ -91,8 +91,11 @@ fun App(
     var activityLoaded by remember(signedInUser?.uid) {
         mutableStateOf(activityStore == null && memberChatStore == null)
     }
-    // Vem användaren vill träffa. Ändras i Min profil eller i filtret.
-    var seeking by remember(signedInUser?.uid) { mutableStateOf(Seeking.Both) }
+    // Vem användaren söker. Ändras i Min profil eller i filtret.
+    var search by remember(signedInUser?.uid) { mutableStateOf(SearchPreferences()) }
+
+    // Den öppna sidan under Min profil
+    var profilePage by remember(signedInUser?.uid) { mutableStateOf(ProfilePage.Home) }
     var activityNotSaved by remember(signedInUser?.uid) { mutableStateOf(false) }
     var saveAttempt by remember(signedInUser?.uid) { mutableIntStateOf(0) }
 
@@ -106,7 +109,7 @@ fun App(
                     ready = activityLoaded,
                     attempt = saveAttempt,
                     current = {
-                        MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames(), seeking)
+                        MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames(), search)
                     },
                     save = { activityStore.save(userId, it) },
                     onResult = { activityNotSaved = !it }
@@ -162,6 +165,7 @@ fun App(
     fun resetExamples() {
         discoveryStore.restore(emptyList())
         chatStore.clear()
+        profilePage = ProfilePage.Home
         currentScreen = AppScreen.Discover
     }
 
@@ -266,7 +270,8 @@ fun App(
                     !needsAgeCheck && activityLoaded && currentScreen == AppScreen.Discover
             val showNavigation = member != null && !needsAgeCheck && activityLoaded &&
                     currentScreen != AppScreen.Chat &&
-                    currentScreen != AppScreen.Report && newMatch == null && !adVisible
+                    currentScreen != AppScreen.Report && newMatch == null && !adVisible &&
+                    (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home)
 
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
@@ -289,7 +294,7 @@ fun App(
                         val chats = memberChatStore?.load(member.uid).orEmpty()
                         discoveryStore.restore(activity.choices)
                         safetyStore.restore(activity.blocked)
-                        seeking = activity.seeking
+                        search = activity.search
                         chatStore.restore(chats)
                         activityLoaded = true
                     },
@@ -416,8 +421,8 @@ fun App(
                         DiscoverScreen(
                             store = discoveryStore,
                             safety = safetyStore,
-                            seeking = seeking,
-                            onSeekingChange = { seeking = it },
+                            search = search,
+                            onSearchChange = { search = it },
                             onMatch = {
                                 chatStore.addExampleMessage(it)
                                 newMatch = it
@@ -438,14 +443,15 @@ fun App(
                         ProfileScreen(
                             user = user,
                             store = profileDraftStore,
-                            photoContent = profilePhoto,
-                            onDiscover = { currentScreen = AppScreen.Discover },
+                            page = profilePage,
+                            onPageChange = { profilePage = it },
+                            search = search,
+                            onSearchChange = { search = it },
+                            safety = safetyStore,
+                            onReset = { resetExamples() },
                             onLogout = { logout() },
-                            seekingContent = { SeekingSetting(seeking, onSelect = { seeking = it }) },
-                            safetyContent = {
-                                BlockedPeopleButton(safetyStore)
-                                ResetExamplesButton(onReset = { resetExamples() })
-                            }
+                            backHandler = backHandler,
+                            photoContent = profilePhoto
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }

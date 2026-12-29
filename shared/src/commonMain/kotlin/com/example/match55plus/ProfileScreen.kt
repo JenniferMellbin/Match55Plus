@@ -1,67 +1,95 @@
 package com.example.match55plus
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.todayIn
 
-// Första profilsteget. Utkastet är privat tills publicering har byggts.
+// Startsidan och de fyra sidorna under Min profil
+enum class ProfilePage { Home, About, Search, Preview, Settings }
+
+// Min profil. Texten sparas privat på kontot tills appen får riktiga medlemmar.
 @Composable
-fun ProfileScreen(
+internal fun ProfileScreen(
     user: AuthUser,
     store: ProfileDraftStore?,
-    photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
+    page: ProfilePage,
+    onPageChange: (ProfilePage) -> Unit,
+    search: SearchPreferences,
+    onSearchChange: (SearchPreferences) -> Unit,
+    safety: SafetyStore,
+    onReset: () -> Unit,
     onLogout: () -> Unit,
-    onDiscover: () -> Unit = {},
-    seekingContent: @Composable () -> Unit = {},
-    safetyContent: @Composable () -> Unit = {}
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
+    photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
+    val birthDateStore = LocalBirthDateStore.current
+
+    // draft är det som skrivs just nu och savedDraft det som är sparat
     var draft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
     var savedDraft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
-    var isLoading by remember(user.uid) { mutableStateOf(true) }
+    var age by remember(user.uid) { mutableStateOf<Int?>(null) }
     var syncStatus by remember { mutableStateOf(ProfileSyncStatus.LocalOnly) }
-    var photoBusy by remember { mutableStateOf(false) }
-    var isSaving by remember { mutableStateOf(false) }
+    var isLoading by remember(user.uid) { mutableStateOf(true) }
     var loadFailed by remember { mutableStateOf(false) }
     var loadAttempt by remember { mutableIntStateOf(0) }
+    var photoBusy by remember { mutableStateOf(false) }
+    var isSaving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    var preview by remember { mutableStateOf(false) }
-    var confirmLogout by remember { mutableStateOf(false) }
-    val enabled = !isLoading && !isSaving && !loadFailed && store != null
+    var confirmLeave by remember { mutableStateOf(false) }
 
+    // Hämtar profiltexten och bilden
     LaunchedEffect(user.uid, store, loadAttempt) {
         isLoading = true
         loadFailed = false
-        error = ""
         try {
             check(user.emailVerified)
-            checkNotNull(store)
-            val result = store.loadResult(user.uid)
+            val result = checkNotNull(store).loadResult(user.uid)
             syncStatus = result.status
-            val stored = result.draft ?: ProfileDraft()
-            draft = stored
-            savedDraft = stored
-            preview = stored.validationError() == null
+            savedDraft = result.draft ?: ProfileDraft()
+            draft = savedDraft
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             loadFailed = true
-            error = "Det gick inte att läsa ditt profilutkast. Försök igen."
         } finally {
             isLoading = false
+        }
+    }
+
+    // Räknar ut åldern från födelsedatumet. Utan datum visas bara namnet.
+    LaunchedEffect(user.uid, birthDateStore) {
+        try {
+            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
+            age = birthDateStore?.load(user.uid)?.let { calculateAge(it, today) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            age = null
         }
     }
 
@@ -71,164 +99,357 @@ fun ProfileScreen(
         error = ""
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Burgundy, Bordeaux, Burgundy)))
-            .safeContentPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Match55+", color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 26.sp,
-                modifier = Modifier.weight(1f))
-            TextButton(
-                enabled = !isSaving && !photoBusy,
-                onClick = {
-                    if (draft != savedDraft) confirmLogout = true else onLogout()
-                }
-            ) { Text("Logga ut", color = RoseGold) }
+    // Sparar Om mig och går tillbaka till startsidan
+    fun save() {
+        if (isSaving || photoBusy) return
+
+        // Vad man söker väljs på en egen sida och följer med när profilen sparas
+        val profile = draft.normalized().copy(goal = search.goal)
+        val validationError = profile.validationError()
+        if (validationError != null) {
+            error = validationError
+            return
         }
-
-        Text(
-            if (preview) "Din profil" else "Skapa din profil",
-            color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp
-        )
-        Text(
-            "Berätta lite om dig själv och vilka möten du längtar efter.",
-            color = Cream, fontSize = 16.sp
-        )
-        HorizontalDivider(color = RoseGold.copy(alpha = 0.3f))
-
-        // Kvinnor, män eller båda
-        seekingContent()
-        HorizontalDivider(color = RoseGold.copy(alpha = 0.3f))
-
-        if (isLoading) {
-            CircularProgressIndicator(color = RoseGold, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text("Hämtar ditt utkast…", color = Cream)
-        } else if (loadFailed) {
-            Text(error, color = Color(0xFFFFAAAA))
-            Button(onClick = { loadAttempt++ }) { Text("Försök igen") }
-        } else if (preview) {
-            // Endast användarens eget sparade utkast visas, utan kontaktknappar.
-            Surface(
-                color = Color.White.copy(alpha = 0.06f),
-                shape = RoundedCornerShape(20.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    photoContent(savedDraft.photoBase64, false, {}, {})
-                    Text(savedDraft.displayName, color = Cream, fontFamily = FontFamily.Serif, fontSize = 28.sp)
-                    if (savedDraft.city.isNotBlank()) Text(savedDraft.city, color = DustyRose)
-                    Text("Söker: ${savedDraft.goal?.label.orEmpty()}", color = RoseGold, fontSize = 17.sp)
-                    if (savedDraft.introduction.isNotBlank()) Text(savedDraft.introduction, color = Cream, fontSize = 16.sp)
-                    if (savedDraft.interests.isNotBlank()) {
-                        Text("Mina intressen", color = RoseGold, fontSize = 18.sp)
-                        Text(savedDraft.interests, color = Cream, fontSize = 16.sp)
-                    }
-                }
+        isSaving = true
+        error = ""
+        scope.launch {
+            try {
+                syncStatus = checkNotNull(store).saveResult(user.uid, profile).status
+                draft = profile
+                savedDraft = profile
+                onPageChange(ProfilePage.Home)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Det gick inte att spara. Dina uppgifter finns kvar här. Försök igen."
+            } finally {
+                isSaving = false
             }
-            Text(
-                if (syncStatus == ProfileSyncStatus.CloudSaved)
-                    "Profiltexten är sparad på ditt konto. Profilbilden finns bara på den här enheten. Profilen är privat."
-                else
-                    "Utkastet finns på den här enheten men är inte bekräftat sparat på ditt konto. Välj Redigera profil och spara igen för att försöka på nytt.",
-                color = DustyRose
-            )
-            Button(
-                onClick = { preview = false },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)
-            ) { Text("Redigera profil", fontSize = 17.sp) }
-            OutlinedButton(
-                onClick = onDiscover,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-            ) { Text("Upptäck profiler", color = RoseGold, fontSize = 17.sp) }
-        } else {
-            photoContent(draft.photoBase64, enabled, { update(draft.copy(photoBase64 = it)) }, { photoBusy = it })
-            ProfileField("Profilnamn", draft.displayName, 50, enabled) { update(draft.copy(displayName = it)) }
-            Text("Använd gärna ditt förnamn. Din e-postadress visas inte i profilen.", color = DustyRose, fontSize = 13.sp)
-            ProfileField("Ort (valfritt)", draft.city, 80, enabled) { update(draft.copy(city = it)) }
-
-            Text("Vad söker du?", color = RoseGold, fontSize = 20.sp)
-            RelationshipGoal.entries.forEach { goal ->
-                FilterChip(
-                    selected = draft.goal == goal,
-                    onClick = { update(draft.copy(goal = goal)) },
-                    enabled = enabled,
-                    label = { Text(goal.label, fontSize = 16.sp) },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
-                    colors = FilterChipDefaults.filterChipColors(
-                        containerColor = Color.White.copy(alpha = 0.05f),
-                        labelColor = Cream,
-                        selectedContainerColor = RoseGold,
-                        selectedLabelColor = Burgundy
-                    )
-                )
-            }
-            ProfileField("Om mig (valfritt)", draft.introduction, 500, enabled, multiline = true) {
-                update(draft.copy(introduction = it))
-            }
-            ProfileField("Intressen (valfritt)", draft.interests, 200, enabled, multiline = true) {
-                update(draft.copy(interests = it))
-            }
-            Text("Till exempel promenader, matlagning, djur eller resor.", color = DustyRose, fontSize = 13.sp)
-            Text(
-                "Profiltexten sparas på ditt konto när du är ansluten. Bilden sparas bara på den här enheten och följer inte med om du byter telefon. Profilen är privat.",
-                color = DustyRose
-            )
-            if (error.isNotEmpty()) Text(error, color = Color(0xFFFFAAAA))
-            Button(
-                enabled = enabled && !photoBusy,
-                onClick = {
-                    if (!enabled || photoBusy) return@Button
-                    val profile = draft.normalized()
-                    val validationError = profile.validationError()
-                    if (validationError != null) {
-                        error = validationError
-                    } else {
-                        isSaving = true
-                        error = ""
-                        scope.launch {
-                            try {
-                                val result = checkNotNull(store).saveResult(user.uid, profile)
-                                syncStatus = result.status
-                                draft = profile
-                                savedDraft = profile
-                                preview = true
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                error = "Utkastet kunde inte sparas. Dina uppgifter finns kvar här. Försök igen."
-                            } finally {
-                                isSaving = false
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)
-            ) { Text(if (isSaving) "Sparar…" else "Spara och förhandsgranska", fontSize = 17.sp) }
         }
-
-        // Blockerade personer
-        safetyContent()
     }
 
-    if (confirmLogout) {
+    // Går tillbaka, men frågar först om något inte är sparat
+    fun goBack() {
+        when {
+            isSaving || photoBusy -> Unit
+            page == ProfilePage.About && draft != savedDraft -> confirmLeave = true
+            else -> onPageChange(ProfilePage.Home)
+        }
+    }
+
+    backHandler(page != ProfilePage.Home) { goBack() }
+
+    // Varje sida börjar högst upp
+    key(page) {
+        Column(
+            modifier = Modifier.fillMaxSize()
+                .background(Burgundy)
+                .safeDrawingPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            when (page) {
+                ProfilePage.Home -> ProfileHome(
+                    profile = savedDraft,
+                    age = age,
+                    search = search,
+                    isLoading = isLoading,
+                    loadFailed = loadFailed,
+                    notSynced = savedDraft.displayName.isNotBlank() && syncStatus == ProfileSyncStatus.LocalOnly,
+                    onRetry = { loadAttempt++ },
+                    onOpen = onPageChange
+                )
+
+                ProfilePage.About -> {
+                    PageHeader("Om mig", onBack = { goBack() })
+
+                    // Visas både här och vid knappen, så att det syns var man än är på sidan
+                    ProfileError(error)
+                    AboutFields(
+                        draft = draft,
+                        enabled = !isSaving,
+                        photoContent = { photoContent(draft.photoBase64, !isSaving, { update(draft.copy(photoBase64 = it)) }, { photoBusy = it }) },
+                        onChange = { update(it) }
+                    )
+                    ProfileError(error)
+                    GoldButton(
+                        if (isSaving) "Sparar…" else "Spara",
+                        enabled = !isSaving && !photoBusy,
+                        onClick = { save() }
+                    )
+                }
+
+                ProfilePage.Search -> {
+                    PageHeader("Vem jag söker", onBack = { goBack() })
+                    SearchFields(search, onSearchChange)
+                    ProfileNote(
+                        "Valen sparas direkt. Andra ser om du söker kärlek eller vänskap, " +
+                                "men inte vem du vill träffa eller åldern du valt."
+                    )
+                }
+
+                ProfilePage.Preview -> {
+                    PageHeader("Så ser andra dig", onBack = { goBack() })
+                    ProfilePreview(savedDraft, age, search.goal)
+                    OutlineButton("Ändra Om mig", onClick = { onPageChange(ProfilePage.About) })
+                    Text(
+                        "Din profil är privat och visas inte för någon ännu.",
+                        color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
+                    )
+                }
+
+                ProfilePage.Settings -> {
+                    PageHeader("Inställningar", onBack = { goBack() })
+                    BlockedPeopleRow(safety)
+                    ResetExamplesRow(onReset)
+                    OutlineButton("Logga ut", onClick = onLogout)
+                }
+            }
+        }
+    }
+
+    if (confirmLeave) {
         AlertDialog(
-            onDismissRequest = { confirmLogout = false },
+            onDismissRequest = { confirmLeave = false },
             containerColor = Bordeaux,
-            title = { Text("Logga ut?", color = RoseGold) },
-            text = { Text("Dina osparade ändringar försvinner om du loggar ut nu.", color = Cream) },
-            confirmButton = { TextButton(onClick = onLogout) { Text("Logga ut", color = RoseGold) } },
+            title = { Text("Vill du spara?", color = RoseGold, fontFamily = FontFamily.Serif) },
+            text = { Text("Du har ändrat något som inte är sparat.", color = Cream, fontSize = 17.sp) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmLeave = false
+                        save()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Spara", color = RoseGold, fontSize = 17.sp) }
+            },
             dismissButton = {
-                TextButton(onClick = { confirmLogout = false }) { Text("Stanna kvar", color = Cream) }
+                TextButton(
+                    onClick = {
+                        confirmLeave = false
+                        update(savedDraft)
+                        onPageChange(ProfilePage.Home)
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Spara inte", color = RoseGold, fontSize = 17.sp) }
             }
         )
+    }
+}
+
+// Startsidan med bild, namn och de tre valen
+@Composable
+private fun ProfileHome(
+    profile: ProfileDraft,
+    age: Int?,
+    search: SearchPreferences,
+    isLoading: Boolean,
+    loadFailed: Boolean,
+    notSynced: Boolean,
+    onRetry: () -> Unit,
+    onOpen: (ProfilePage) -> Unit
+) {
+    Text("Min profil", color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
+
+    if (isLoading) {
+        Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = RoseGold)
+        }
+    } else if (loadFailed) {
+        ProfileNote("Det gick inte att hämta din profil. Kontrollera anslutningen och försök igen.")
+        GoldButton("Försök igen", onClick = onRetry)
+    } else {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            ProfileAvatar(profile.photoBase64, onEdit = { onOpen(ProfilePage.About) })
+            Spacer(Modifier.height(8.dp))
+            Text(
+                nameAndAge(profile.displayName.ifBlank { "Ditt namn" }, age),
+                color = Cream, fontFamily = FontFamily.Serif, fontSize = 27.sp, textAlign = TextAlign.Center
+            )
+            if (profile.city.isNotBlank()) Text(profile.city, color = DustyRose, fontSize = 16.sp)
+        }
+        ProfileRow(
+            "Om mig", "Bild, namn, ort, presentation och intressen", profileIcon,
+            onClick = { onOpen(ProfilePage.About) }
+        )
+    }
+
+    ProfileRow("Vem jag söker", searchSummary(search), matchesIcon, onClick = { onOpen(ProfilePage.Search) })
+    ProfileRow(
+        "Inställningar", "Blockerade personer och utloggning", settingsIcon,
+        onClick = { onOpen(ProfilePage.Settings) }
+    )
+
+    if (!isLoading && !loadFailed) {
+        if (notSynced) {
+            ProfileNote("Profilen är inte sparad på ditt konto än. Öppna Om mig och spara igen.")
+        }
+        if (profile.displayName.isBlank()) {
+            GoldButton("Fyll i Om mig", onClick = { onOpen(ProfilePage.About) })
+        } else {
+            GoldButton("Så ser andra dig", onClick = { onOpen(ProfilePage.Preview) })
+        }
+    }
+}
+
+// Rund profilbild med en penna som öppnar Om mig
+@Composable
+private fun ProfileAvatar(photoBase64: String?, onEdit: () -> Unit) {
+    val image = rememberProfileImage(photoBase64)
+    Box(Modifier.size(132.dp)) {
+        Box(
+            Modifier.matchParentSize().clip(CircleShape).background(Bordeaux)
+                .border(3.dp, RoseGold, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            if (image != null) {
+                Image(image, "Din profilbild", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Icon(profileIcon, contentDescription = null, tint = DustyRose, modifier = Modifier.size(64.dp))
+            }
+        }
+        Box(
+            Modifier.align(Alignment.BottomEnd).size(48.dp).clip(CircleShape)
+                .background(RoseGold).clickable(onClickLabel = "Ändra bild och text", onClick = onEdit),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(editIcon, contentDescription = "Ändra Om mig", tint = Burgundy, modifier = Modifier.size(24.dp))
+        }
+    }
+}
+
+// Alla fält på sidan Om mig
+@Composable
+private fun AboutFields(
+    draft: ProfileDraft,
+    enabled: Boolean,
+    photoContent: @Composable () -> Unit,
+    onChange: (ProfileDraft) -> Unit
+) {
+    photoContent()
+    ProfileField("Namn", draft.displayName, 50, enabled) { onChange(draft.copy(displayName = it)) }
+    Text(
+        "Använd gärna bara ditt förnamn. Din e-postadress visas inte.",
+        color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
+    )
+    ProfileField("Ort (valfritt)", draft.city, 80, enabled) { onChange(draft.copy(city = it)) }
+    ProfileField("Presentation (valfritt)", draft.introduction, 500, enabled, multiline = true) {
+        onChange(draft.copy(introduction = it))
+    }
+    Text("Intressen, välj upp till fem", color = RoseGold, fontSize = 18.sp)
+    InterestPicker(draft.interests, enabled) { onChange(draft.copy(interests = it)) }
+}
+
+// Profilen i samma stil som korten i Upptäck
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProfilePreview(profile: ProfileDraft, age: Int?, goal: RelationshipGoal) {
+    val image = rememberProfileImage(profile.photoBase64)
+    Surface(color = Bordeaux, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
+        Column {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1f).background(Raspberry.copy(alpha = 0.35f)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (image != null) {
+                    Image(
+                        image, "Din profilbild", Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop, alignment = Alignment.TopCenter
+                    )
+                } else {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(profileIcon, contentDescription = null, tint = DustyRose, modifier = Modifier.size(96.dp))
+                        Text("Din bild visas här", color = DustyRose, fontSize = 16.sp)
+                    }
+                }
+            }
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    nameAndAge(profile.displayName, age),
+                    color = Cream, fontFamily = FontFamily.Serif, fontSize = 27.sp
+                )
+                if (profile.city.isNotBlank()) Text(profile.city, color = Cream, fontSize = 17.sp)
+                Text("Söker ${goal.label.lowercase()}", color = RoseGold, fontSize = 17.sp)
+                if (profile.introduction.isNotBlank()) {
+                    Text(profile.introduction, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    parseInterests(profile.interests).forEach { InterestChip(it) }
+                }
+            }
+        }
+    }
+}
+
+// Namnet med åldern efter, om den är känd
+private fun nameAndAge(name: String, age: Int?): String = if (age == null) name else "$name, $age"
+
+// Tillbaka och rubrik högst upp på undersidorna
+@Composable
+private fun PageHeader(title: String, onBack: () -> Unit) {
+    Column {
+        TextButton(
+            onClick = onBack,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
+            Text("‹ Min profil", color = RoseGold, fontSize = 17.sp)
+        }
+        Text(title, color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
+    }
+}
+
+// Felmeddelande. Utan text visas ingenting.
+@Composable
+private fun ProfileError(text: String) {
+    if (text.isNotEmpty()) Text(text, color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp)
+}
+
+// Ruta med en kort förklaring
+@Composable
+private fun ProfileNote(text: String) {
+    Surface(color = Bordeaux, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(text, color = DustyRose, fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(16.dp))
+    }
+}
+
+// Guldfärgad huvudknapp
+@Composable
+private fun GoldButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = RoseGold,
+            contentColor = Burgundy,
+            disabledContainerColor = RoseGold.copy(alpha = 0.6f),
+            disabledContentColor = Burgundy
+        )
+    ) {
+        Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// Knapp med ram för det som inte är huvudvalet
+@Composable
+private fun OutlineButton(text: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.5.dp, RoseGold)
+    ) {
+        Text(text, color = RoseGold, fontSize = 18.sp)
     }
 }
 

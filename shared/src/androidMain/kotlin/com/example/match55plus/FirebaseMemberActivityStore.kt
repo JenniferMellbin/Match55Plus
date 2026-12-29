@@ -33,9 +33,15 @@ class FirebaseMemberActivityStore : MemberActivityStore {
             }
         }
         val blocked = (doc.get("blocked") as? List<*>).orEmpty().filterIsInstance<String>()
-        // Äldre konton saknar valet och får då Båda
-        val seeking = Seeking.entries.find { it.name == doc.getString("seeking") } ?: Seeking.Both
-        MemberActivity(choices, blocked, seeking)
+        // Äldre konton saknar vissa val och får då samma som ett nytt konto
+        val standard = SearchPreferences()
+        val search = SearchPreferences(
+            goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: standard.goal,
+            seeking = Seeking.entries.find { it.name == doc.getString("seeking") } ?: standard.seeking,
+            minAge = doc.getLong("minAge")?.toInt() ?: standard.minAge,
+            maxAge = doc.getLong("maxAge")?.toInt() ?: standard.maxAge
+        )
+        MemberActivity(choices, blocked, search)
     }
 
     // Sparar allt i ett dokument. Utan nät skickar Firebase det när nätet är tillbaka.
@@ -45,7 +51,10 @@ class FirebaseMemberActivityStore : MemberActivityStore {
                 mapOf("name" to it.name, "goal" to it.goal?.name, "unmatched" to it.unmatched)
             },
             "blocked" to activity.blocked,
-            "seeking" to activity.seeking.name,
+            "seeking" to activity.search.seeking.name,
+            "goal" to activity.search.goal.name,
+            "minAge" to activity.search.minAge,
+            "maxAge" to activity.search.maxAge,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         bounded { document(userId).set(data).await() }
