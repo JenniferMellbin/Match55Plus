@@ -51,7 +51,8 @@ enum class AppScreen {
     Profile,
     Discover,
     Matches,
-    Chat
+    Chat,
+    Report
 }
 
 // Förhandsvisning av appen
@@ -82,6 +83,9 @@ fun App(
     val chatStore = remember(signedInUser?.uid) { ChatStore() }
     var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     var newMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
+    val safetyStore = remember(signedInUser?.uid) { SafetyStore() }
+    var reportProfile by remember(signedInUser?.uid) { mutableStateOf<ExampleProfile?>(null) }
+    var reportPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
 
     // Öppnar ett samtal och minns vilken flik man kom från
@@ -89,6 +93,20 @@ fun App(
         chatPreviousScreen = currentScreen
         chatMatch = match
         currentScreen = AppScreen.Chat
+    }
+
+    // Öppnar anmälan och minns var man kom ifrån
+    fun openReport(profile: ExampleProfile) {
+        reportPreviousScreen = currentScreen
+        reportProfile = profile
+        currentScreen = AppScreen.Report
+    }
+
+    // Tar bort matchningen och hela samtalet
+    fun unmatch(profile: ExampleProfile) {
+        discoveryStore.unmatch(profile)
+        chatStore.delete(profile.name)
+        currentScreen = AppScreen.Matches
     }
 
     // Kontot som har klarat ålderskontrollen
@@ -156,14 +174,16 @@ fun App(
                     AppScreen.Profile,
                     AppScreen.Discover,
                     AppScreen.Matches,
-                    AppScreen.Chat
+                    AppScreen.Chat,
+                    AppScreen.Report
                 )
             }
 
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
             val showNavigation = member != null && !needsAgeCheck &&
-                    currentScreen != AppScreen.Chat && newMatch == null
+                    currentScreen != AppScreen.Chat &&
+                    currentScreen != AppScreen.Report && newMatch == null
 
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
@@ -240,10 +260,13 @@ fun App(
                 AppScreen.Matches -> {
                     if (signedInUser?.emailVerified == true) {
                         MatchesScreen(
-                            matches = discoveryStore.matches,
+                            matches = discoveryStore.matches.filter { !safetyStore.isBlocked(it.profile) },
                             store = chatStore,
                             onOpenChat = { openChat(it) },
-                            onDiscover = { currentScreen = AppScreen.Discover }
+                            onDiscover = { currentScreen = AppScreen.Discover },
+                            onUnmatch = { unmatch(it.profile) },
+                            onBlock = { safetyStore.block(it.profile) },
+                            onReport = { openReport(it.profile) }
                         )
                     } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
@@ -256,7 +279,35 @@ fun App(
                         ChatScreen(
                             match = match,
                             store = chatStore,
-                            onBack = { currentScreen = chatPreviousScreen }
+                            onBack = { currentScreen = chatPreviousScreen },
+                            onUnmatch = { unmatch(match.profile) },
+                            onBlock = {
+                                safetyStore.block(match.profile)
+                                currentScreen = AppScreen.Matches
+                            },
+                            onReport = { openReport(match.profile) }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                    }
+                }
+
+                // Anmäler någon och går sedan tillbaka
+                AppScreen.Report -> {
+                    val profile = reportProfile
+                    if (signedInUser?.emailVerified == true && profile != null) {
+                        // Ett samtal med någon som är blockerad ska inte öppnas igen
+                        val leaveReport = {
+                            currentScreen = if (safetyStore.isBlocked(profile) &&
+                                reportPreviousScreen == AppScreen.Chat
+                            ) AppScreen.Matches else reportPreviousScreen
+                        }
+                        backHandler(true, leaveReport)
+                        ReportScreen(
+                            profile = profile,
+                            onBack = leaveReport,
+                            onBlock = { safetyStore.block(profile) },
+                            onDone = leaveReport
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -267,11 +318,13 @@ fun App(
                     if (signedInUser?.emailVerified == true) {
                         DiscoverScreen(
                             store = discoveryStore,
+                            safety = safetyStore,
                             onMatch = {
                                 chatStore.addExampleMessage(it)
                                 newMatch = it
                             },
-                            onShowMatches = { currentScreen = AppScreen.Matches }
+                            onShowMatches = { currentScreen = AppScreen.Matches },
+                            onReport = { openReport(it) }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -287,7 +340,8 @@ fun App(
                             store = profileDraftStore,
                             photoContent = profilePhoto,
                             onDiscover = { currentScreen = AppScreen.Discover },
-                            onLogout = { logout() }
+                            onLogout = { logout() },
+                            safetyContent = { BlockedPeopleButton(safetyStore) }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }

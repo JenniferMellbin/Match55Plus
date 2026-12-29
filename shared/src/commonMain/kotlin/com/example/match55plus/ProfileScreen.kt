@@ -24,7 +24,8 @@ fun ProfileScreen(
     store: ProfileDraftStore?,
     photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit,
-    onDiscover: () -> Unit = {}
+    onDiscover: () -> Unit = {},
+    safetyContent: @Composable () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     var draft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
@@ -207,6 +208,9 @@ fun ProfileScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)
             ) { Text(if (isSaving) "Sparar…" else "Spara och förhandsgranska", fontSize = 17.sp) }
         }
+
+        // Blockerade personer
+        safetyContent()
     }
 
     if (confirmLogout) {

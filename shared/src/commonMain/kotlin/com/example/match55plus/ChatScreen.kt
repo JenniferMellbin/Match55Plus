@@ -1,5 +1,6 @@
 package com.example.match55plus
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,19 +23,28 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
 
 // Samtalet med en matchning
 @Composable
-internal fun ChatScreen(match: ExampleMatch, store: ChatStore, onBack: () -> Unit) {
+internal fun ChatScreen(
+    match: ExampleMatch,
+    store: ChatStore,
+    onBack: () -> Unit,
+    onUnmatch: () -> Unit,
+    onBlock: () -> Unit,
+    onReport: () -> Unit
+) {
     val profile = match.profile
     val messages = store.messagesWith(profile.name)
     val listState = rememberLazyListState()
 
     var text by remember { mutableStateOf("") }
     var showProfile by remember { mutableStateOf(false) }
+    var showSafety by remember { mutableStateOf(false) }
 
     // Öppnade samtal räknas som lästa
     LaunchedEffect(profile.name) { store.markAsRead(profile.name) }
@@ -75,10 +85,22 @@ internal fun ChatScreen(match: ExampleMatch, store: ChatStore, onBack: () -> Uni
                 Column {
                     Text(
                         "${profile.name}, ${profile.age}",
-                        color = Cream, fontSize = 21.sp, fontFamily = FontFamily.Serif
+                        color = Cream, fontSize = 20.sp, fontFamily = FontFamily.Serif,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                     Text("Visa profil ›", color = RoseGold, fontSize = 15.sp)
                 }
+            }
+
+            // Avmatcha, blockera eller anmäl
+            OutlinedButton(
+                onClick = { showSafety = true },
+                modifier = Modifier.heightIn(min = 48.dp),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.5.dp, RoseGold),
+                contentPadding = PaddingValues(horizontal = 14.dp)
+            ) {
+                Text("Mer", color = RoseGold, fontSize = 16.sp)
             }
         }
         HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
@@ -149,6 +171,15 @@ internal fun ChatScreen(match: ExampleMatch, store: ChatStore, onBack: () -> Uni
 
     if (showProfile) {
         MatchProfileDialog(match, onDismiss = { showProfile = false })
+    }
+    if (showSafety) {
+        SafetyDialog(
+            name = profile.name,
+            onUnmatch = onUnmatch,
+            onBlock = onBlock,
+            onReport = onReport,
+            onDismiss = { showSafety = false }
+        )
     }
 }
 

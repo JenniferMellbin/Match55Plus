@@ -36,9 +36,13 @@ internal fun MatchesScreen(
     matches: List<ExampleMatch>,
     store: ChatStore,
     onOpenChat: (ExampleMatch) -> Unit,
-    onDiscover: () -> Unit
+    onDiscover: () -> Unit,
+    onUnmatch: (ExampleMatch) -> Unit,
+    onBlock: (ExampleMatch) -> Unit,
+    onReport: (ExampleMatch) -> Unit
 ) {
     var selected by remember { mutableStateOf<ExampleMatch?>(null) }
+    var safetyMatch by remember { mutableStateOf<ExampleMatch?>(null) }
 
     val recentNames = store.recentNames()
     val conversations = recentNames.mapNotNull { name ->
@@ -128,7 +132,30 @@ internal fun MatchesScreen(
             onMessage = {
                 selected = null
                 onOpenChat(match)
+            },
+            onMore = {
+                selected = null
+                safetyMatch = match
             }
+        )
+    }
+
+    safetyMatch?.let { match ->
+        SafetyDialog(
+            name = match.profile.name,
+            onUnmatch = {
+                safetyMatch = null
+                onUnmatch(match)
+            },
+            onBlock = {
+                safetyMatch = null
+                onBlock(match)
+            },
+            onReport = {
+                safetyMatch = null
+                onReport(match)
+            },
+            onDismiss = { safetyMatch = null }
         )
     }
 }
@@ -213,12 +240,13 @@ private fun GoalBadge(goal: RelationshipGoal) {
 }
 
 // Visar bild, presentation och intressen.
-// Knappen för meddelanden visas bara när onMessage finns.
+// Knapparna visas bara när onMessage och onMore finns.
 @Composable
 internal fun MatchProfileDialog(
     match: ExampleMatch,
     onDismiss: () -> Unit,
-    onMessage: (() -> Unit)? = null
+    onMessage: (() -> Unit)? = null,
+    onMore: (() -> Unit)? = null
 ) {
     val profile = match.profile
     AlertDialog(
@@ -262,6 +290,11 @@ internal fun MatchProfileDialog(
                         )
                     ) {
                         Text("Skicka meddelande", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                if (onMore != null) {
+                    TextButton(onClick = onMore, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Avmatcha, blockera eller anmäl", color = RoseGold, fontSize = 16.sp)
                     }
                 }
                 TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {

@@ -116,8 +116,10 @@ internal val exampleProfiles = listOf(
 @Composable
 internal fun DiscoverScreen(
     store: DiscoveryStore,
+    safety: SafetyStore,
     onMatch: (ExampleMatch) -> Unit,
-    onShowMatches: () -> Unit
+    onShowMatches: () -> Unit,
+    onReport: (ExampleProfile) -> Unit
 ) {
 
     // Aktiva sökfilter
@@ -143,7 +145,7 @@ internal fun DiscoverScreen(
                         profile.goal == RelationshipGoal.Both
         }
 
-        ageMatches && goalMatches && !store.hasChosen(profile)
+        ageMatches && goalMatches && !store.hasChosen(profile) && !safety.isBlocked(profile)
     }
 
     // Den första i listan visas. När du väljer försvinner den och nästa kommer fram.
@@ -163,6 +165,10 @@ internal fun DiscoverScreen(
     }
 
     var showFullPresentation by remember(profileName, minAge, maxAge, selectedFilter) {
+        mutableStateOf(false)
+    }
+
+    var showSafety by remember(profileName, minAge, maxAge, selectedFilter) {
         mutableStateOf(false)
     }
 
@@ -464,7 +470,9 @@ internal fun DiscoverScreen(
             ) {
 
                 // Finns det profiler kvar är det filtret som döljer dem
-                val hiddenByFilter = exampleProfiles.any { !store.hasChosen(it) }
+                val hiddenByFilter = exampleProfiles.any {
+                    !store.hasChosen(it) && !safety.isBlocked(it)
+                }
 
                 Text(
                     text = if (hiddenByFilter) {
@@ -481,7 +489,7 @@ internal fun DiscoverScreen(
                     DiscoverButton("Ändra filter") { showFilters = true }
                 }
 
-                if (store.matches.isNotEmpty()) {
+                if (store.matches.any { !safety.isBlocked(it.profile) }) {
                     DiscoverButton("Se dina matchningar", onClick = onShowMatches)
                 }
 
@@ -786,7 +794,33 @@ internal fun DiscoverScreen(
                 ) {
                     Text("Stäng", color = RoseGold, fontSize = 17.sp)
                 }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showFullPresentation = false
+                        showSafety = true
+                    }
+                ) {
+                    Text("Blockera eller anmäl", color = RoseGold, fontSize = 17.sp)
+                }
             }
+        )
+    }
+
+    // Blockera eller anmäl utan att ha matchat
+    if (showSafety && profile != null) {
+        SafetyDialog(
+            name = profile.name,
+            onBlock = {
+                showSafety = false
+                safety.block(profile)
+            },
+            onReport = {
+                showSafety = false
+                onReport(profile)
+            },
+            onDismiss = { showSafety = false }
         )
     }
 }
