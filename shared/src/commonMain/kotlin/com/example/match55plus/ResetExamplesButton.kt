@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // Bara för utvecklingen. Ta bort filen och anropen i App.kt och DiscoverScreen.kt innan appen släpps.
-// Tömmer val, matchningar, samtal och blockeringar efter en kontrollfråga.
+// Tömmer val, matchningar och samtal efter en kontrollfråga. Blockeringar ligger kvar.
 @Composable
 internal fun ResetExamplesButton(
     onReset: () -> Unit,
@@ -35,7 +35,8 @@ internal fun ResetExamplesButton(
             title = { Text("Börja om?", color = RoseGold, fontFamily = FontFamily.Serif) },
             text = {
                 Text(
-                    "Dina val, matchningar, meddelanden och blockeringar tas bort. Din egen profil ändras inte.",
+                    "Dina val, matchningar och meddelanden tas bort. " +
+                            "Personer du har blockerat är fortfarande blockerade. Din egen profil ändras inte.",
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             },

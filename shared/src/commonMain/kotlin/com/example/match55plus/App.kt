@@ -136,10 +136,10 @@ fun App(
         currentScreen = AppScreen.Matches
     }
 
-    // Tömmer allt som hör till exempelprofilerna och visar Upptäck från början
+    // Tömmer val, matchningar och samtal och visar Upptäck från början.
+    // Blockeringarna ligger kvar tills användaren själv avblockerar någon.
     fun resetExamples() {
         discoveryStore.restore(emptyList())
-        safetyStore.restore(emptyList())
         chatStore.clear()
         currentScreen = AppScreen.Discover
     }
