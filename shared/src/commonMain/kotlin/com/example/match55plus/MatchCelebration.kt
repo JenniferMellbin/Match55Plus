@@ -28,6 +28,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -40,11 +42,18 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
 // Hela animationens längd i millisekunder
 private const val CELEBRATION_LENGTH = 7000
+
+// Så lång tid tar det innan bild, text och knappar har kommit fram
+private const val INTRO_LENGTH = 1800L
+
+// Så länge matchningen visas efter det, innan Upptäck kommer tillbaka
+private const val VISIBLE_TIME = 2000L
 
 // Ett hjärta eller en konfettiprick
 private data class Particle(
@@ -55,7 +64,7 @@ private data class Particle(
     val color: Color
 )
 
-// Visas när båda har valt varandra. Ligger kvar tills användaren själv går vidare.
+// Visas när båda har valt varandra och går sedan tillbaka till Upptäck av sig själv
 @Composable
 internal fun MatchCelebration(
     match: ExampleMatch,
@@ -83,9 +92,27 @@ internal fun MatchCelebration(
 
     // Skärmen följer fingret åt vänster
     var offsetX by remember { mutableFloatStateOf(0f) }
+    var screenWidth by remember { mutableIntStateOf(0) }
+
+    // Går tillbaka av sig själv. Den som har valt längre tid i telefonens
+    // hjälpmedelsinställningar får längre tid på sig att trycka på en knapp.
+    val accessibility = LocalAccessibilityManager.current
+    LaunchedEffect(Unit) {
+        val visibleTime = accessibility?.calculateRecommendedTimeoutMillis(
+            VISIBLE_TIME,
+            containsText = true,
+            containsControls = true
+        ) ?: VISIBLE_TIME
+        delay(INTRO_LENGTH + visibleTime)
+        animate(offsetX, -screenWidth.toFloat(), animationSpec = tween(300)) { value, _ ->
+            offsetX = value
+        }
+        onContinue()
+    }
 
     Box(
         Modifier.fillMaxSize()
+            .onSizeChanged { screenWidth = it.width }
             .graphicsLayer { translationX = offsetX }
             .background(Burgundy)
             .pointerInput(Unit) {
