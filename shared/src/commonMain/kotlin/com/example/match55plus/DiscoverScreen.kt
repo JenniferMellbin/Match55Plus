@@ -54,7 +54,8 @@ internal data class ExampleProfile(
     val photos: List<DrawableResource>,
 
     // Exempelpersonens eget val: vänskap, kärlek, båda eller null om hen inte valde dig
-    val likesYouFor: RelationshipGoal?
+    val likesYouFor: RelationshipGoal?,
+    val gender: Gender
 )
 
 private enum class DiscoveryFilter {
@@ -73,7 +74,8 @@ internal val firstExampleProfiles = listOf(
             Res.drawable.profile_eva_2,
             Res.drawable.profile_eva_3
         ),
-        likesYouFor = RelationshipGoal.Both
+        likesYouFor = RelationshipGoal.Both,
+        gender = Gender.Woman
     ),
     ExampleProfile(
         "Lars", 64, "Lund",
@@ -85,7 +87,8 @@ internal val firstExampleProfiles = listOf(
             Res.drawable.profile_lars_2,
             Res.drawable.profile_lars_3
         ),
-        likesYouFor = RelationshipGoal.Friendship
+        likesYouFor = RelationshipGoal.Friendship,
+        gender = Gender.Man
     ),
     ExampleProfile(
         "Maria", 62, "Trelleborg",
@@ -97,7 +100,8 @@ internal val firstExampleProfiles = listOf(
             Res.drawable.profile_maria_2,
             Res.drawable.profile_maria_3
         ),
-        likesYouFor = RelationshipGoal.Love
+        likesYouFor = RelationshipGoal.Love,
+        gender = Gender.Woman
     ),
     ExampleProfile(
         "Anders", 67, "Helsingborg",
@@ -109,7 +113,8 @@ internal val firstExampleProfiles = listOf(
             Res.drawable.profile_anders_2,
             Res.drawable.profile_anders_3
         ),
-        likesYouFor = null
+        likesYouFor = null,
+        gender = Gender.Man
     )
 )
 
@@ -118,6 +123,8 @@ internal val firstExampleProfiles = listOf(
 internal fun DiscoverScreen(
     store: DiscoveryStore,
     safety: SafetyStore,
+    seeking: Seeking,
+    onSeekingChange: (Seeking) -> Unit,
     onMatch: (ExampleMatch) -> Unit,
     onShowMatches: () -> Unit,
     onReport: (ExampleProfile) -> Unit,
@@ -147,7 +154,8 @@ internal fun DiscoverScreen(
                         profile.goal == RelationshipGoal.Both
         }
 
-        ageMatches && goalMatches && !store.hasChosen(profile) && !safety.isBlocked(profile)
+        ageMatches && goalMatches && seeking.includes(profile.gender) &&
+                !store.hasChosen(profile) && !safety.isBlocked(profile)
     }
 
     // Den första i listan visas. När du väljer försvinner den och nästa kommer fram.
@@ -546,6 +554,8 @@ internal fun DiscoverScreen(
             mutableStateOf(selectedFilter)
         }
 
+        var draftSeeking by remember { mutableStateOf(seeking) }
+
         AlertDialog(
             onDismissRequest = { showFilters = false },
             containerColor = Bordeaux,
@@ -651,6 +661,20 @@ internal fun DiscoverScreen(
                         color = DustyRose.copy(alpha = 0.3f)
                     )
 
+                    // Samma inställning som i Min profil
+                    Text(
+                        text = "Vem vill du träffa?",
+                        color = Cream,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    SeekingChoice(draftSeeking, onSelect = { draftSeeking = it })
+
+                    HorizontalDivider(
+                        color = DustyRose.copy(alpha = 0.3f)
+                    )
+
                     Text(
                         text = "Avstånd",
                         color = Cream,
@@ -669,6 +693,7 @@ internal fun DiscoverScreen(
                             draftMinAge = 55f
                             draftMaxAge = 85f
                             draftFilter = DiscoveryFilter.ALL
+                            draftSeeking = Seeking.Both
                         }
                     ) {
                         Text(
@@ -684,6 +709,7 @@ internal fun DiscoverScreen(
                         minAge = draftMinAge.toInt()
                         maxAge = draftMaxAge.toInt()
                         selectedFilter = draftFilter
+                        onSeekingChange(draftSeeking)
                         showFilters = false
                     },
                     colors = ButtonDefaults.buttonColors(

@@ -18,7 +18,8 @@ private val moreExampleProfiles = listOf(
         "Keramik · Te · Loppisar",
         RelationshipGoal.Both,
         listOf(Res.drawable.profile_karin_1),
-        likesYouFor = RelationshipGoal.Friendship
+        likesYouFor = RelationshipGoal.Friendship,
+        gender = Gender.Woman
     ),
     ExampleProfile(
         "Göran", 69, "Simrishamn",
@@ -26,7 +27,8 @@ private val moreExampleProfiles = listOf(
         "Fiske · Båtliv · Snickeri",
         RelationshipGoal.Love,
         listOf(Res.drawable.profile_goran_1),
-        likesYouFor = RelationshipGoal.Love
+        likesYouFor = RelationshipGoal.Love,
+        gender = Gender.Man
     ),
     ExampleProfile(
         "Lena", 57, "Landskrona",
@@ -34,7 +36,8 @@ private val moreExampleProfiles = listOf(
         "Cykling · Hav · Glass",
         RelationshipGoal.Friendship,
         listOf(Res.drawable.profile_lena_1),
-        likesYouFor = null
+        likesYouFor = null,
+        gender = Gender.Woman
     ),
     ExampleProfile(
         "Bengt", 72, "Kristianstad",
@@ -42,7 +45,8 @@ private val moreExampleProfiles = listOf(
         "Körsång · Matlagning · Historia",
         RelationshipGoal.Both,
         listOf(Res.drawable.profile_bengt_1),
-        likesYouFor = RelationshipGoal.Both
+        likesYouFor = RelationshipGoal.Both,
+        gender = Gender.Man
     ),
     ExampleProfile(
         "Amina", 60, "Malmö",
@@ -50,7 +54,8 @@ private val moreExampleProfiles = listOf(
         "Odling · Språk · Matkultur",
         RelationshipGoal.Friendship,
         listOf(Res.drawable.profile_amina_1),
-        likesYouFor = RelationshipGoal.Friendship
+        likesYouFor = RelationshipGoal.Friendship,
+        gender = Gender.Woman
     ),
     ExampleProfile(
         "Håkan", 58, "Eslöv",
@@ -58,7 +63,8 @@ private val moreExampleProfiles = listOf(
         "Musik · Motorcyklar · Konserter",
         RelationshipGoal.Both,
         listOf(Res.drawable.profile_hakan_1),
-        likesYouFor = RelationshipGoal.Love
+        likesYouFor = RelationshipGoal.Love,
+        gender = Gender.Man
     ),
     ExampleProfile(
         "Ulla", 75, "Höganäs",
@@ -66,7 +72,8 @@ private val moreExampleProfiles = listOf(
         "Kallbad · Korsord · Barnbarn",
         RelationshipGoal.Friendship,
         listOf(Res.drawable.profile_ulla_1),
-        likesYouFor = RelationshipGoal.Friendship
+        likesYouFor = RelationshipGoal.Friendship,
+        gender = Gender.Woman
     ),
     ExampleProfile(
         "Tomas", 63, "Ängelholm",
@@ -74,7 +81,8 @@ private val moreExampleProfiles = listOf(
         "Vandring · Hundar · Friluftsliv",
         RelationshipGoal.Love,
         listOf(Res.drawable.profile_tomas_1),
-        likesYouFor = null
+        likesYouFor = null,
+        gender = Gender.Man
     )
 )
 

@@ -71,6 +71,8 @@ test('only the verified owner can read and change saved choices', async () => {
   await assertSucceeds(getDoc(own));
   await assertSucceeds(setDoc(own, activity()));
   await assertSucceeds(setDoc(own, activity({ choices: [], blocked: [] })));
+  await assertSucceeds(setDoc(own, activity({ seeking: 'Women' })));
+  await assertFails(setDoc(own, activity({ seeking: 'Invalid' })));
   for (const context of [env.authenticatedContext('bob', { email_verified: true }),
     env.authenticatedContext('alice', { email_verified: false }), env.unauthenticatedContext()]) {
     const target = doc(context.firestore(), 'memberActivity/alice');

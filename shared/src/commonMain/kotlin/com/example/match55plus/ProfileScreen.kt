@@ -25,6 +25,7 @@ fun ProfileScreen(
     photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
     onLogout: () -> Unit,
     onDiscover: () -> Unit = {},
+    seekingContent: @Composable () -> Unit = {},
     safetyContent: @Composable () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
@@ -98,6 +99,10 @@ fun ProfileScreen(
             "Berätta lite om dig själv och vilka möten du längtar efter.",
             color = Cream, fontSize = 16.sp
         )
+        HorizontalDivider(color = RoseGold.copy(alpha = 0.3f))
+
+        // Kvinnor, män eller båda
+        seekingContent()
         HorizontalDivider(color = RoseGold.copy(alpha = 0.3f))
 
         if (isLoading) {

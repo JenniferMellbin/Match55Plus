@@ -33,7 +33,9 @@ class FirebaseMemberActivityStore : MemberActivityStore {
             }
         }
         val blocked = (doc.get("blocked") as? List<*>).orEmpty().filterIsInstance<String>()
-        MemberActivity(choices, blocked)
+        // Äldre konton saknar valet och får då Båda
+        val seeking = Seeking.entries.find { it.name == doc.getString("seeking") } ?: Seeking.Both
+        MemberActivity(choices, blocked, seeking)
     }
 
     // Sparar allt i ett dokument. Utan nät skickar Firebase det när nätet är tillbaka.
@@ -43,6 +45,7 @@ class FirebaseMemberActivityStore : MemberActivityStore {
                 mapOf("name" to it.name, "goal" to it.goal?.name, "unmatched" to it.unmatched)
             },
             "blocked" to activity.blocked,
+            "seeking" to activity.seeking.name,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         bounded { document(userId).set(data).await() }

@@ -39,6 +39,14 @@ class MemberActivityTest {
     }
 
     @Test
+    fun seekingDecidesWhoIsShown() {
+        assertEquals(listOf(eva), listOf(eva, lars).filter { Seeking.Women.includes(it.gender) })
+        assertEquals(listOf(lars), listOf(eva, lars).filter { Seeking.Men.includes(it.gender) })
+        assertEquals(listOf(eva, lars), listOf(eva, lars).filter { Seeking.Both.includes(it.gender) })
+        assertEquals(Seeking.Both, MemberActivity().seeking)
+    }
+
+    @Test
     fun chatsComeBackAfterRestart() {
         val before = ChatStore()
         before.send("Eva", "Hej!", Instant.fromEpochMilliseconds(1_000))

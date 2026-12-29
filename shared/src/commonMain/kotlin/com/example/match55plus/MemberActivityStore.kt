@@ -10,10 +10,11 @@ data class SavedChoice(
 // Allt som ska finnas kvar när appen stängs. Matchningarna räknas ut från valen.
 data class MemberActivity(
     val choices: List<SavedChoice> = emptyList(),
-    val blocked: List<String> = emptyList()
+    val blocked: List<String> = emptyList(),
+    val seeking: Seeking = Seeking.Both
 )
 
-// Sparar valen och blockeringarna privat på användarens konto
+// Sparar valen, blockeringarna och vem man vill träffa privat på användarens konto
 interface MemberActivityStore {
 
     // Hämtar det sparade. Ett nytt konto får tomma listor.

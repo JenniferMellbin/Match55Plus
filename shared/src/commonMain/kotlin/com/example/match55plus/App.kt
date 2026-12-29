@@ -91,6 +91,8 @@ fun App(
     var activityLoaded by remember(signedInUser?.uid) {
         mutableStateOf(activityStore == null && memberChatStore == null)
     }
+    // Vem användaren vill träffa. Ändras i Min profil eller i filtret.
+    var seeking by remember(signedInUser?.uid) { mutableStateOf(Seeking.Both) }
     var activityNotSaved by remember(signedInUser?.uid) { mutableStateOf(false) }
     var saveAttempt by remember(signedInUser?.uid) { mutableIntStateOf(0) }
 
@@ -103,7 +105,9 @@ fun App(
                 SaveOnChange(
                     ready = activityLoaded,
                     attempt = saveAttempt,
-                    current = { MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames()) },
+                    current = {
+                        MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames(), seeking)
+                    },
                     save = { activityStore.save(userId, it) },
                     onResult = { activityNotSaved = !it }
                 )
@@ -285,6 +289,7 @@ fun App(
                         val chats = memberChatStore?.load(member.uid).orEmpty()
                         discoveryStore.restore(activity.choices)
                         safetyStore.restore(activity.blocked)
+                        seeking = activity.seeking
                         chatStore.restore(chats)
                         activityLoaded = true
                     },
@@ -411,6 +416,8 @@ fun App(
                         DiscoverScreen(
                             store = discoveryStore,
                             safety = safetyStore,
+                            seeking = seeking,
+                            onSeekingChange = { seeking = it },
                             onMatch = {
                                 chatStore.addExampleMessage(it)
                                 newMatch = it
@@ -434,6 +441,7 @@ fun App(
                             photoContent = profilePhoto,
                             onDiscover = { currentScreen = AppScreen.Discover },
                             onLogout = { logout() },
+                            seekingContent = { SeekingSetting(seeking, onSelect = { seeking = it }) },
                             safetyContent = {
                                 BlockedPeopleButton(safetyStore)
                                 ResetExamplesButton(onReset = { resetExamples() })
