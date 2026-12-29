@@ -4,8 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -18,9 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.painterResource
@@ -38,49 +39,66 @@ internal val exampleMatches = listOf(
     exampleMatch("Anders", RelationshipGoal.Love)
 )
 
-// Visar användarens matchningar
+// Nya matchningar högst upp och pågående samtal under
 @Composable
-internal fun MatchesScreen(onMessage: (ExampleMatch) -> Unit) {
-
-    // null betyder att alla matchningar visas
-    var filter by remember { mutableStateOf<RelationshipGoal?>(null) }
+internal fun MatchesScreen(store: ChatStore, onOpenChat: (ExampleMatch) -> Unit) {
     var selected by remember { mutableStateOf<ExampleMatch?>(null) }
 
-    val visibleMatches = exampleMatches.filter { filter == null || it.goal == filter }
+    val recentNames = store.recentNames()
+    val conversations = recentNames.mapNotNull { name ->
+        exampleMatches.find { it.profile.name == name }
+    }
+    val newMatches = exampleMatches.filter { it.profile.name !in recentNames }
 
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
-            .padding(horizontal = 20.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 20.dp)
     ) {
-        Spacer(Modifier.height(20.dp))
-        Text("Matchningar", color = RoseGold, fontSize = 28.sp, fontFamily = FontFamily.Serif)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "AI-exempelprofiler · Inga riktiga matchningar ännu",
-            color = DustyRose, fontSize = 14.sp
-        )
-        Spacer(Modifier.height(16.dp))
-
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MatchFilterButton("Alla", filter == null, Modifier.weight(1f)) {
-                filter = null
-            }
-            MatchFilterButton("Vänskap", filter == RelationshipGoal.Friendship, Modifier.weight(1f)) {
-                filter = RelationshipGoal.Friendship
-            }
-            MatchFilterButton("Kärlek", filter == RelationshipGoal.Love, Modifier.weight(1f)) {
-                filter = RelationshipGoal.Love
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Text("Matchningar", color = RoseGold, fontSize = 28.sp, fontFamily = FontFamily.Serif)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "AI-exempelprofiler · Inget skickas till riktiga personer",
+                color = DustyRose, fontSize = 14.sp
+            )
+            Spacer(Modifier.height(22.dp))
+            SectionTitle("Nya matchningar")
+            if (newMatches.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Inga nya matchningar just nu.", color = Cream, fontSize = 17.sp)
             }
         }
-        Spacer(Modifier.height(16.dp))
 
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        // Raden går att dra i sidled
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            items(visibleMatches, key = { it.profile.name }) { match ->
-                MatchCard(match, onClick = { selected = match })
+            items(newMatches, key = { it.profile.name }) { match ->
+                NewMatch(match, onClick = { selected = match })
+            }
+        }
+
+        Column(Modifier.padding(horizontal = 20.dp)) {
+            Spacer(Modifier.height(12.dp))
+            SectionTitle("Meddelanden")
+            if (conversations.isEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Tryck på en matchning för att skriva ditt första meddelande.",
+                    color = Cream, fontSize = 17.sp, lineHeight = 25.sp
+                )
+            }
+            conversations.forEach { match ->
+                val name = match.profile.name
+                ConversationRow(
+                    match = match,
+                    lastMessage = store.messagesWith(name).last(),
+                    status = store.statusWith(name),
+                    onClick = { onOpenChat(match) }
+                )
+                HorizontalDivider(color = RoseGold.copy(alpha = 0.15f))
             }
         }
     }
@@ -91,75 +109,54 @@ internal fun MatchesScreen(onMessage: (ExampleMatch) -> Unit) {
             onDismiss = { selected = null },
             onMessage = {
                 selected = null
-                onMessage(match)
+                onOpenChat(match)
             }
         )
     }
 }
 
-// Knapp som väljer vilka matchningar som visas
 @Composable
-private fun MatchFilterButton(
-    label: String,
-    selected: Boolean,
-    modifier: Modifier,
-    onClick: () -> Unit
-) {
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 52.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) RoseGold else Color.Transparent,
-        contentColor = if (selected) Burgundy else Cream,
-        border = BorderStroke(1.dp, if (selected) RoseGold else DustyRose.copy(alpha = 0.6f))
-    ) {
-        Box(
-            Modifier.padding(horizontal = 4.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                label,
-                fontSize = 16.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
+private fun SectionTitle(text: String) {
+    Text(text, color = RoseGold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
 }
 
-// Ett kort för varje matchning. Hela kortet går att trycka på.
+// Rund bild med en symbol för vänskap eller kärlek
 @Composable
-private fun MatchCard(match: ExampleMatch, onClick: () -> Unit) {
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        color = Bordeaux
+private fun NewMatch(match: ExampleMatch, onClick: () -> Unit) {
+    val isLove = match.goal == RelationshipGoal.Love
+    Column(
+        Modifier.clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClickLabel = "Visa profil", onClick = onClick)
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
+        Box {
             Image(
                 painterResource(match.profile.photos.first()),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
-                modifier = Modifier.size(100.dp).clip(CircleShape)
-                    .border(2.dp, RoseGold, CircleShape)
+                modifier = Modifier.size(88.dp).clip(CircleShape)
+                    .border(3.dp, RoseGold, CircleShape)
             )
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "${match.profile.name}, ${match.profile.age}",
-                    color = Cream, fontSize = 22.sp, fontFamily = FontFamily.Serif
-                )
-                Text(match.profile.city, color = DustyRose, fontSize = 16.sp)
-                GoalBadge(match.goal)
+            Surface(
+                shape = CircleShape,
+                color = if (isLove) RoseGold else Bordeaux,
+                contentColor = if (isLove) Burgundy else RoseGold,
+                border = BorderStroke(2.dp, Burgundy),
+                modifier = Modifier.align(Alignment.BottomEnd).size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        if (isLove) loveIcon else friendshipIcon,
+                        contentDescription = match.goal.label,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
-            Text("›", color = RoseGold, fontSize = 32.sp)
         }
+        Text(match.profile.name, color = Cream, fontSize = 17.sp)
     }
 }
 

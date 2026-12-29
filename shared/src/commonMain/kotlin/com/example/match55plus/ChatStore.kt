@@ -9,7 +9,18 @@ import kotlinx.datetime.toLocalDateTime
 // Längsta meddelandet som går att skriva
 const val MAX_MESSAGE_LENGTH = 1000
 
-data class ChatMessage(val text: String, val sentAt: Instant) {
+// Visas under det senaste meddelandet i listan
+enum class ChatStatus(val label: String) {
+    Unread("Oläst"),
+    Read("Läst"),
+    Sent("Skickat")
+}
+
+data class ChatMessage(
+    val text: String,
+    val sentAt: Instant,
+    val fromMe: Boolean = true
+) {
 
     // Klockslaget som visas i samtalet, till exempel 21.05
     val timeLabel: String
@@ -25,6 +36,9 @@ class ChatStore {
 
     private val conversations = mutableStateMapOf<String, List<ChatMessage>>()
 
+    // Namnen på dem som har skrivit något du inte har läst
+    private val unreadNames = mutableStateMapOf<String, Boolean>()
+
     // Alla meddelanden till en person, det äldsta först
     fun messagesWith(name: String): List<ChatMessage> = conversations[name].orEmpty()
 
@@ -33,7 +47,25 @@ class ChatStore {
         val message = text.trim().take(MAX_MESSAGE_LENGTH)
         if (message.isEmpty()) return false
         conversations[name] = messagesWith(name) + ChatMessage(message, now)
+        unreadNames.remove(name)
         return true
+    }
+
+    // Lägger till ett meddelande från den andra personen
+    fun receive(name: String, text: String, now: Instant = Clock.System.now()) {
+        conversations[name] = messagesWith(name) + ChatMessage(text, now, fromMe = false)
+        unreadNames[name] = true
+    }
+
+    // Anropas när samtalet öppnas
+    fun markAsRead(name: String) {
+        unreadNames.remove(name)
+    }
+
+    fun statusWith(name: String): ChatStatus = when {
+        unreadNames[name] == true -> ChatStatus.Unread
+        messagesWith(name).lastOrNull()?.fromMe == true -> ChatStatus.Sent
+        else -> ChatStatus.Read
     }
 
     // Namnen man har skrivit till, det senaste samtalet först
@@ -41,4 +73,9 @@ class ChatStore {
         conversations.entries
             .sortedByDescending { it.value.last().sentAt }
             .map { it.key }
+}
+
+// Ett påhittat meddelande som visar hur Oläst ser ut
+internal fun exampleChatStore() = ChatStore().apply {
+    receive("Maria", "Hej! Jag älskar att dansa. Vilken musik tycker du om?")
 }

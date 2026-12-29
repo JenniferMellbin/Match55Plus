@@ -24,4 +24,15 @@ class ChatStoreTest {
         assertEquals(listOf("Eva", "Lars"), store.recentNames())
         assertEquals(listOf("Hej", "Igen"), store.messagesWith("Eva").map { it.text })
     }
+
+    @Test
+    fun statusFollowsTheLatestMessage() {
+        val store = ChatStore()
+        store.receive("Maria", "Hej!", Instant.fromEpochSeconds(1))
+        assertEquals(ChatStatus.Unread, store.statusWith("Maria"))
+        store.markAsRead("Maria")
+        assertEquals(ChatStatus.Read, store.statusWith("Maria"))
+        store.send("Maria", "Hej Maria!", Instant.fromEpochSeconds(2))
+        assertEquals(ChatStatus.Sent, store.statusWith("Maria"))
+    }
 }

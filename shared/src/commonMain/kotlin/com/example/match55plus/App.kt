@@ -51,8 +51,7 @@ enum class AppScreen {
     Profile,
     Discover,
     Matches,
-    Chat,
-    Inbox
+    Chat
 }
 
 // Förhandsvisning av appen
@@ -79,7 +78,7 @@ fun App(
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
     // Exempelsamtalen töms när användaren loggar ut
-    val chatStore = remember(signedInUser?.uid) { ChatStore() }
+    val chatStore = remember(signedInUser?.uid) { exampleChatStore() }
     var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
 
@@ -155,8 +154,7 @@ fun App(
                     AppScreen.Profile,
                     AppScreen.Discover,
                     AppScreen.Matches,
-                    AppScreen.Chat,
-                    AppScreen.Inbox
+                    AppScreen.Chat
                 )
             }
 
@@ -238,8 +236,9 @@ fun App(
                     )
                 }
                 AppScreen.Matches -> {
-                    if (signedInUser?.emailVerified == true) MatchesScreen(onMessage = { openChat(it) })
-                    else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                    if (signedInUser?.emailVerified == true) {
+                        MatchesScreen(store = chatStore, onOpenChat = { openChat(it) })
+                    } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
 
                 AppScreen.Chat -> {
@@ -255,16 +254,6 @@ fun App(
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                     }
-                }
-
-                AppScreen.Inbox -> {
-                    if (signedInUser?.emailVerified == true) {
-                        InboxScreen(
-                            store = chatStore,
-                            onOpenChat = { openChat(it) },
-                            onShowMatches = { currentScreen = AppScreen.Matches }
-                        )
-                    } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
 
                 AppScreen.Discover -> {

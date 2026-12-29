@@ -69,27 +69,6 @@ private val matchesIcon = ImageVector.Builder(
     }
 }.build()
 
-internal val messageIcon = ImageVector.Builder(
-    "Meddelanden", 24.dp, 24.dp, 24f, 24f
-).apply {
-    path(
-        fill = null,
-        stroke = SolidColor(Color.Black),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(4f, 4f)
-        lineTo(20f, 4f)
-        lineTo(20f, 17f)
-        lineTo(9f, 17f)
-        lineTo(4f, 21f)
-        close()
-        moveTo(7f, 9f)
-        lineTo(17f, 9f)
-        moveTo(7f, 13f)
-        lineTo(14f, 13f)
-    }
-}.build()
-
 @Composable
 fun MainNavigation(
     selected: AppScreen,
@@ -122,11 +101,6 @@ fun MainNavigation(
                     AppScreen.Matches,
                     "Matchningar",
                     matchesIcon
-                ),
-                Triple(
-                    AppScreen.Inbox,
-                    "Meddelanden",
-                    messageIcon
                 )
             )
 

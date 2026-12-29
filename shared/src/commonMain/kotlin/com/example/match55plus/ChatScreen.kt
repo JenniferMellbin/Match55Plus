@@ -36,6 +36,9 @@ internal fun ChatScreen(match: ExampleMatch, store: ChatStore, onBack: () -> Uni
     var text by remember { mutableStateOf("") }
     var showProfile by remember { mutableStateOf(false) }
 
+    // Öppnade samtal räknas som lästa
+    LaunchedEffect(profile.name) { store.markAsRead(profile.name) }
+
     // Rullar ner till det senaste meddelandet
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
@@ -149,24 +152,36 @@ internal fun ChatScreen(match: ExampleMatch, store: ChatStore, onBack: () -> Uni
     }
 }
 
-// Ett skickat meddelande med klockslag
+// Egna meddelanden visas till höger och den andras till vänster
 @Composable
 private fun MessageBubble(message: ChatMessage) {
+    val fromMe = message.fromMe
     Column(
-        Modifier.fillMaxWidth().padding(start = 48.dp),
-        horizontalAlignment = Alignment.End,
+        Modifier.fillMaxWidth().padding(
+            start = if (fromMe) 48.dp else 0.dp,
+            end = if (fromMe) 0.dp else 48.dp
+        ),
+        horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Surface(
-            color = RoseGold,
-            contentColor = Burgundy,
-            shape = RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp)
+            color = if (fromMe) RoseGold else Bordeaux,
+            contentColor = if (fromMe) Burgundy else Cream,
+            shape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 20.dp,
+                bottomEnd = if (fromMe) 5.dp else 20.dp,
+                bottomStart = if (fromMe) 20.dp else 5.dp
+            )
         ) {
             Text(
                 message.text, fontSize = 18.sp, lineHeight = 26.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
         }
-        Text(message.timeLabel, color = DustyRose, fontSize = 14.sp)
+        Text(
+            "${message.timeLabel} · ${if (fromMe) "Skickat" else "Exempelmeddelande"}",
+            color = DustyRose, fontSize = 14.sp
+        )
     }
 }
