@@ -1,8 +1,10 @@
 
 package com.example.match55plus
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
@@ -212,9 +214,9 @@ internal fun DiscoverScreen(
         }
 
         Text(
-            text = "AI-exempelprofiler · Valen försvinner när appen stängs",
+            text = "Exempelprofiler · Valen sparas inte",
             color = DustyRose,
-            fontSize = 12.sp
+            fontSize = 15.sp
         )
 
         if (profile != null) {
@@ -281,9 +283,9 @@ internal fun DiscoverScreen(
                                 .background(
                                     Brush.verticalGradient(
                                         0f to Color.Transparent,
-                                        0.4f to Color.Transparent,
-                                        0.72f to Burgundy.copy(alpha = 0.7f),
-                                        1f to Burgundy.copy(alpha = 0.97f)
+                                        0.34f to Color.Transparent,
+                                        0.62f to Burgundy.copy(alpha = 0.8f),
+                                        1f to Burgundy.copy(alpha = 0.98f)
                                     )
                                 )
                         )
@@ -294,7 +296,7 @@ internal fun DiscoverScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                bottom = if (photoIndex == 0) 190.dp else 0.dp
+                                bottom = if (photoIndex == 0) 230.dp else 0.dp
                             )
                     ) {
                         Box(
@@ -318,27 +320,47 @@ internal fun DiscoverScreen(
                         )
                     }
 
-                    // Indikatorer för flera bilder
+                    // Strecken visar hur många bilder som finns och vilken som visas
                     if (profile.photos.size > 1) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .align(Alignment.TopCenter)
-                                .padding(12.dp),
+                                // Mörk toning så att strecken syns mot ljusa bilder
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Burgundy.copy(alpha = 0.6f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                                .padding(
+                                    start = 16.dp,
+                                    end = 16.dp,
+                                    top = 14.dp,
+                                    bottom = 40.dp
+                                ),
                             horizontalArrangement =
-                                Arrangement.spacedBy(5.dp)
+                                Arrangement.spacedBy(7.dp)
                         ) {
-                            profile.photos.forEachIndexed { imageIndex, _ ->
+                            profile.photos.indices.forEach { imageIndex ->
+                                val isCurrent = imageIndex == photoIndex
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(4.dp)
+                                        .height(8.dp)
                                         .background(
-                                            if (imageIndex == photoIndex) {
-                                                Cream
+                                            if (isCurrent) {
+                                                RoseGold
                                             } else {
-                                                Cream.copy(alpha = 0.35f)
+                                                Burgundy.copy(alpha = 0.6f)
                                             },
+                                            RoundedCornerShape(8.dp)
+                                        )
+                                        .border(
+                                            1.5.dp,
+                                            if (isCurrent) RoseGold else Cream,
                                             RoundedCornerShape(8.dp)
                                         )
                                 )
@@ -369,33 +391,37 @@ internal fun DiscoverScreen(
                             Text(
                                 text = profile.city,
                                 color = Cream,
-                                fontSize = 18.sp
+                                fontSize = 20.sp
                             )
 
                             Text(
                                 text = "Söker ${profile.goal.label.lowercase()}",
-                                color = DustyRose,
-                                fontSize = 14.sp
+                                color = RoseGold,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Medium
                             )
 
                             Text(
                                 text = profile.about,
                                 color = Cream,
-                                fontSize = 16.sp,
-                                lineHeight = 23.sp,
+                                fontSize = 18.sp,
+                                lineHeight = 26.sp,
                                 maxLines = 3,
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            TextButton(
+                            OutlinedButton(
                                 onClick = {
                                     showFullPresentation = true
                                 },
-                                contentPadding = PaddingValues(0.dp)
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.5.dp, RoseGold)
                             ) {
                                 Text(
-                                    text = "Visa mer om ${profile.name}  ⓘ",
-                                    color = RoseGold
+                                    text = "Visa mer om ${profile.name}",
+                                    color = RoseGold,
+                                    fontSize = 17.sp
                                 )
                             }
                         }
@@ -727,24 +753,28 @@ internal fun DiscoverScreen(
                     Text(
                         text = profile.about,
                         color = Cream,
-                        fontSize = 18.sp
+                        fontSize = 18.sp,
+                        lineHeight = 26.sp
                     )
 
                     Text(
                         text = "Intressen",
                         color = RoseGold,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
                         text = profile.interests,
-                        color = DustyRose
+                        color = Cream,
+                        fontSize = 17.sp,
+                        lineHeight = 25.sp
                     )
 
                     Text(
                         text = "Exempelprofil, ingen riktig person.",
                         color = DustyRose,
-                        fontSize = 12.sp
+                        fontSize = 15.sp
                     )
                 }
             },
@@ -754,7 +784,7 @@ internal fun DiscoverScreen(
                         showFullPresentation = false
                     }
                 ) {
-                    Text("Stäng", color = RoseGold)
+                    Text("Stäng", color = RoseGold, fontSize = 17.sp)
                 }
             }
         )
