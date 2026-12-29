@@ -46,11 +46,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 
-// Hela animationens längd i millisekunder
-private const val CELEBRATION_LENGTH = 7000
+// Så lång tid tar det innan bild, text och knappar har kommit fram, i millisekunder
+private const val INTRO_LENGTH = 1000L
 
-// Så lång tid tar det innan bild, text och knappar har kommit fram
-private const val INTRO_LENGTH = 1800L
+// Klockan i animationen. Allt har kommit fram vid 1800 och de sista hjärtana slutar vid 7000.
+private const val CLOCK_INTRO = 1800
+private const val CLOCK_END = 7000
 
 // Så länge matchningen visas efter det, innan Upptäck kommer tillbaka
 private const val VISIBLE_TIME = 2000L
@@ -81,8 +82,9 @@ internal fun MatchCelebration(
     val clock = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         clock.animateTo(
-            CELEBRATION_LENGTH.toFloat(),
-            tween(CELEBRATION_LENGTH, easing = LinearEasing)
+            CLOCK_END.toFloat(),
+            // Klockan går så fort att 1800 nås när INTRO_LENGTH har gått
+            tween((CLOCK_END * INTRO_LENGTH / CLOCK_INTRO).toInt(), easing = LinearEasing)
         )
     }
 

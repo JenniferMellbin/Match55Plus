@@ -1,8 +1,11 @@
 package com.example.match55plus
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,11 +20,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlinx.coroutines.launch
 
 // Så många profiler visas mellan två reklamsidor
 internal const val PROFILES_BETWEEN_ADS = 10
@@ -45,10 +52,45 @@ internal fun AdBreakTrigger(ready: Boolean, choiceCount: () -> Int, onAd: () -> 
 
 // En låtsasreklam som visar hur en reklamsida kan se ut.
 // Kaféet är påhittat, inget annonsnätverk används och inget skickas någonstans.
+// Användaren går vidare med knappen eller genom att svepa åt vänster eller höger.
 @Composable
 internal fun AdBreakScreen(onContinue: () -> Unit) {
+    val scope = rememberCoroutineScope()
+
+    // Sidan följer fingret
+    var offsetX by remember { mutableFloatStateOf(0f) }
+
     Column(
-        Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
+        Modifier.fillMaxSize()
+            .graphicsLayer { translationX = offsetX }
+            .background(Burgundy)
+            .pointerInput(Unit) {
+                val threshold = 90.dp.toPx()
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (abs(offsetX) > threshold) {
+                                // Glider ut åt samma håll som svepet
+                                val end = if (offsetX < 0f) -size.width.toFloat() else size.width.toFloat()
+                                animate(offsetX, end, animationSpec = tween(200)) { value, _ ->
+                                    offsetX = value
+                                }
+                                onContinue()
+                            } else {
+                                animate(offsetX, 0f) { value, _ -> offsetX = value }
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch { animate(offsetX, 0f) { value, _ -> offsetX = value } }
+                    },
+                    onHorizontalDrag = { change, amount ->
+                        change.consume()
+                        offsetX += amount
+                    }
+                )
+            }
+            .safeDrawingPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
@@ -73,6 +115,11 @@ internal fun AdBreakScreen(onContinue: () -> Unit) {
         ) {
             Text("Fortsätt titta", fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "‹ Du kan också svepa förbi ›",
+            color = DustyRose, fontSize = 15.sp, textAlign = TextAlign.Center
+        )
     }
 }
 
