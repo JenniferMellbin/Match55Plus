@@ -4,10 +4,13 @@ Generated with the built-in image_gen tool. Fictional people, used only for demo
 
 ## eva
 
-Asset: shared/src/commonMain/composeResources/drawable/profile_eva.png
+Assets: profile_eva_1.jpg (seaside portrait), profile_eva_2.jpg (kitchen), profile_eva_3.jpg (outdoor cafe),
+all in shared/src/commonMain/composeResources/drawable.
 
-Prompt:
-Use case: photorealistic-natural. Asset type: fictional example profile portrait for a 55+ friendship and dating app. Eva, a fictional Swedish woman aged 59, short silver-blonde hair, warm natural smile, cream knit sweater, seaside path near Malmö softly blurred behind her. Authentic candid portrait photograph with natural mature skin texture and age lines, soft daylight. Vertical 2:3 composition, waist-up, face centered horizontally in upper third, ample headroom and torso below so UI text can overlay lower quarter. One person only. No lettering, no logos, no watermark, no frame. Friendly ordinary person, not a fashion model.
+Generated in one ChatGPT conversation on 2026-12-29 so that the same fictional person appears in all three.
+The first image followed the original description: a fictional Swedish woman aged 59, short silver-blonde hair,
+warm natural smile, cream knit sweater, seaside path near Malmö. The next two asked for exactly the same
+fictional woman cooking in a bright kitchen in a blue shirt, and having coffee outdoors in a light jacket and scarf.
 
 ## lars
 

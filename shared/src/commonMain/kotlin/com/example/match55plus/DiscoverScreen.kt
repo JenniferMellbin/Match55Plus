@@ -28,7 +28,9 @@ import androidx.compose.ui.unit.sp
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import match55plus.shared.generated.resources.Res
-import match55plus.shared.generated.resources.profile_eva
+import match55plus.shared.generated.resources.profile_eva_1
+import match55plus.shared.generated.resources.profile_eva_2
+import match55plus.shared.generated.resources.profile_eva_3
 import match55plus.shared.generated.resources.profile_lars
 import match55plus.shared.generated.resources.profile_maria
 import match55plus.shared.generated.resources.profile_anders
@@ -57,7 +59,11 @@ internal val exampleProfiles = listOf(
         "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.",
         "Havspromenader · Matlagning · Resor",
         RelationshipGoal.Both,
-        listOf(Res.drawable.profile_eva),
+        listOf(
+            Res.drawable.profile_eva_1,
+            Res.drawable.profile_eva_2,
+            Res.drawable.profile_eva_3
+        ),
         likesYouFor = RelationshipGoal.Friendship
     ),
     ExampleProfile(
