@@ -61,7 +61,8 @@ private enum class DiscoveryFilter {
     ALL, LOVE, FRIENDSHIP
 }
 
-internal val exampleProfiles = listOf(
+// De första exempelprofilerna. Resten finns i MoreExampleProfiles.kt.
+internal val firstExampleProfiles = listOf(
     ExampleProfile(
         "Eva", 59, "Malmö",
         "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.",

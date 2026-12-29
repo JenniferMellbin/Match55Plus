@@ -35,3 +35,10 @@ all in shared/src/commonMain/composeResources/drawable.
 
 Generated in one ChatGPT conversation on 2026-12-29 so that the same fictional person appears in all three.
 Description: a fictional Swedish man aged 67, swept-back grey hair, clean shaven, rectangular glasses, navy casual shirt.
+
+## karin, goran, lena, bengt, amina, hakan, ulla, tomas
+
+Assets: one portrait each, profile_<name>_1.jpg, in shared/src/commonMain/composeResources/drawable.
+
+Generated in two ChatGPT conversations on 2026-12-29 as four images with two fictional people in each,
+then cropped to one portrait per person.

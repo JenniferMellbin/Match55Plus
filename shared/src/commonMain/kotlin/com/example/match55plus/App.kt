@@ -119,6 +119,15 @@ fun App(
             }
         }
     }
+    // Låtsasreklamen efter var tionde profil
+    var showAd by remember(signedInUser?.uid) { mutableStateOf(false) }
+    key(signedInUser?.uid) {
+        AdBreakTrigger(
+            ready = signedInUser != null && activityLoaded,
+            choiceCount = { discoveryStore.choiceCount },
+            onAd = { showAd = true }
+        )
+    }
     var reportProfile by remember(signedInUser?.uid) { mutableStateOf<ExampleProfile?>(null) }
     var reportPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
@@ -248,9 +257,12 @@ fun App(
 
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
+            // Reklamen väntar tills en eventuell matchning har visats klart
+            val adVisible = showAd && newMatch == null && member != null &&
+                    !needsAgeCheck && activityLoaded && currentScreen == AppScreen.Discover
             val showNavigation = member != null && !needsAgeCheck && activityLoaded &&
                     currentScreen != AppScreen.Chat &&
-                    currentScreen != AppScreen.Report && newMatch == null
+                    currentScreen != AppScreen.Report && newMatch == null && !adVisible
 
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
@@ -431,6 +443,12 @@ fun App(
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                     }
                 }
+            }
+
+            // Reklamsidan ligger ovanpå Upptäck tills användaren går vidare
+            if (adVisible) {
+                backHandler(true) { showAd = false }
+                AdBreakScreen(onContinue = { showAd = false })
             }
 
             // Firar matchningen ovanpå Upptäck

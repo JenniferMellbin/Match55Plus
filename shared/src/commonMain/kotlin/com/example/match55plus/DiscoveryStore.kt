@@ -38,6 +38,10 @@ internal class DiscoveryStore {
     val matches: List<ExampleMatch>
         get() = choices.mapNotNull { it.match }.asReversed()
 
+    // Så många profiler har användaren tagit ställning till
+    val choiceCount: Int
+        get() = choices.size
+
     val hasSkipped: Boolean
         get() = choices.any { it.goal == null }
 
