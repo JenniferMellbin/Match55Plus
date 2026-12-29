@@ -45,14 +45,26 @@ class DiscoveryStoreTest {
     }
 
     @Test
-    fun skippedProfilesCanBeShownAgainWithoutLosingMatches() {
+    fun startingOverKeepsMatchesAndShowsEveryoneElse() {
         val store = DiscoveryStore()
+        val maria = exampleProfiles.first { it.name == "Maria" }
+        val anders = exampleProfiles.first { it.name == "Anders" }
+        val goran = exampleProfiles.first { it.name == "Göran" }
         store.choose(first, null)
         store.choose(second, RelationshipGoal.Friendship)
-        assertTrue(store.hasSkipped)
-        store.showSkippedAgain()
-        assertFalse(store.hasChosen(first))
-        assertTrue(store.hasChosen(second))
-        assertEquals(1, store.matches.size)
+        store.choose(anders, RelationshipGoal.Both)
+        store.choose(maria, RelationshipGoal.Friendship)
+        store.choose(goran, RelationshipGoal.Love)
+        store.unmatch(goran)
+        assertTrue(store.canStartOver)
+        store.startOver()
+
+        // Överhoppade och de som inte valde dig kommer tillbaka
+        listOf(first, anders, maria).forEach { assertFalse(store.hasChosen(it)) }
+
+        // Matchningen ligger kvar och den avmatchade kommer inte tillbaka
+        assertEquals(listOf(second), store.matches.map { it.profile })
+        assertTrue(store.hasChosen(goran))
+        assertFalse(store.canStartOver)
     }
 }

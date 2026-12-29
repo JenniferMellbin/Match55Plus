@@ -123,8 +123,7 @@ internal fun DiscoverScreen(
     onSearchChange: (SearchPreferences) -> Unit,
     onMatch: (ExampleMatch) -> Unit,
     onShowMatches: () -> Unit,
-    onReport: (ExampleProfile) -> Unit,
-    onReset: () -> Unit
+    onReport: (ExampleProfile) -> Unit
 ) {
 
     var showFilters by remember { mutableStateOf(false) }
@@ -480,21 +479,17 @@ internal fun DiscoverScreen(
                     DiscoverButton("Se dina matchningar", onClick = onShowMatches)
                 }
 
-                if (store.hasSkipped) {
-                    TextButton(
-                        onClick = { store.showSkippedAgain() },
-                        modifier = Modifier.heightIn(min = 48.dp)
-                    ) {
-                        Text(
-                            text = "Visa överhoppade igen",
-                            color = RoseGold,
-                            fontSize = 17.sp
-                        )
-                    }
+                // Visar alla man inte har matchat med igen. Matchningarna ligger kvar.
+                if (store.canStartOver) {
+                    DiscoverButton("Börja om igen") { store.startOver() }
+                    Text(
+                        text = "Visar alla du inte har matchat med. Dina matchningar och samtal ligger kvar.",
+                        color = DustyRose,
+                        fontSize = 16.sp,
+                        lineHeight = 23.sp,
+                        textAlign = TextAlign.Center
+                    )
                 }
-
-                // Finns alltid när det inte finns fler att visa, även när filtret döljer någon
-                ResetExamplesButton(onReset, label = "Börja om igen")
             }
         }
 

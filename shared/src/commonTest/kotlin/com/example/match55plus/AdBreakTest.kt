@@ -8,16 +8,19 @@ import kotlin.test.assertTrue
 class AdBreakTest {
     @Test
     fun adIsShownAfterEveryTenthProfile() {
-        assertFalse(shouldShowAd(previousChoices = 8, choices = 9))
-        assertTrue(shouldShowAd(previousChoices = 9, choices = 10))
-        assertFalse(shouldShowAd(previousChoices = 10, choices = 11))
-        assertTrue(shouldShowAd(previousChoices = 19, choices = 20))
+        val counter = AdCounter(previousChoices = 0)
+        val ads = (1..20).filter { counter.update(it) }
+        assertEquals(listOf(10, 20), ads)
     }
 
     @Test
-    fun startingOverDoesNotShowAnAd() {
-        assertFalse(shouldShowAd(previousChoices = 12, choices = 10))
-        assertFalse(shouldShowAd(previousChoices = 12, choices = 0))
+    fun countingContinuesAfterStartingOver() {
+        // Åtta profiler är valda och fem matchningar ligger kvar när man börjar om
+        val counter = AdCounter(previousChoices = 8)
+        assertFalse(counter.update(5))
+        assertFalse(counter.update(6))
+        assertTrue(counter.update(7))
+        assertFalse(counter.update(8))
     }
 
     @Test

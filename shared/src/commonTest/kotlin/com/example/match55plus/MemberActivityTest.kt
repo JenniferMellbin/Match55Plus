@@ -24,7 +24,7 @@ class MemberActivityTest {
         assertEquals(before.matches, after.matches)
         assertEquals(listOf(lars), after.matches.map { it.profile })
         assertTrue(after.hasChosen(eva))
-        assertTrue(after.hasSkipped)
+        assertTrue(after.canStartOver)
     }
 
     @Test

@@ -33,19 +33,29 @@ import kotlinx.coroutines.launch
 // Så många profiler visas mellan två reklamsidor
 internal const val PROFILES_BETWEEN_ADS = 10
 
-// Avgör om reklamsidan ska visas när antalet val har ändrats
-internal fun shouldShowAd(previousChoices: Int, choices: Int): Boolean =
-    choices > previousChoices && choices % PROFILES_BETWEEN_ADS == 0
+// Räknar hur många profiler man har tagit ställning till sedan den senaste reklamen.
+// Räkningen fortsätter när man börjar om, även fast matchningarna ligger kvar.
+internal class AdCounter(private var previousChoices: Int) {
+    private var seen = previousChoices % PROFILES_BETWEEN_ADS
+
+    // Tar emot antalet val och svarar om det är dags för reklam
+    fun update(choices: Int): Boolean {
+        if (choices > previousChoices) seen += choices - previousChoices
+        previousChoices = choices
+        if (seen < PROFILES_BETWEEN_ADS) return false
+        seen -= PROFILES_BETWEEN_ADS
+        return true
+    }
+}
 
 // Meddelar när användaren har tagit ställning till tio profiler till
 @Composable
 internal fun AdBreakTrigger(ready: Boolean, choiceCount: () -> Int, onAd: () -> Unit) {
     LaunchedEffect(ready) {
         if (!ready) return@LaunchedEffect
-        var previous = choiceCount()
+        val counter = AdCounter(choiceCount())
         snapshotFlow(choiceCount).collect { count ->
-            if (shouldShowAd(previous, count)) onAd()
-            previous = count
+            if (counter.update(count)) onAd()
         }
     }
 }

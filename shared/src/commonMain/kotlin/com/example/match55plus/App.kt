@@ -428,8 +428,7 @@ fun App(
                                 newMatch = it
                             },
                             onShowMatches = { currentScreen = AppScreen.Matches },
-                            onReport = { openReport(it) },
-                            onReset = { resetExamples() }
+                            onReport = { openReport(it) }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }

@@ -42,8 +42,9 @@ internal class DiscoveryStore {
     val choiceCount: Int
         get() = choices.size
 
-    val hasSkipped: Boolean
-        get() = choices.any { it.goal == null }
+    // Finns det någon att visa igen? Den man har avmatchat räknas inte.
+    val canStartOver: Boolean
+        get() = choices.any { it.match == null && !it.unmatched }
 
     // Kontrollerar om användaren redan har tagit ställning till profilen
     fun hasChosen(profile: ExampleProfile): Boolean =
@@ -77,8 +78,9 @@ internal class DiscoveryStore {
         }
     }
 
-    // Visar överhoppade profiler igen. Matchningarna behålls.
-    fun showSkippedAgain() {
-        choices.removeAll { it.goal == null }
+    // Visar alla igen som det inte blev en matchning med.
+    // Matchningarna behålls, och den man har avmatchat kommer inte tillbaka.
+    fun startOver() {
+        choices.removeAll { it.match == null && !it.unmatched }
     }
 }
