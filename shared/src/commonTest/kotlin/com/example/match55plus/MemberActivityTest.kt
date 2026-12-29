@@ -3,6 +3,7 @@ package com.example.match55plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Instant
 
 class MemberActivityTest {
     private val eva = exampleProfiles.first { it.name == "Eva" }
@@ -35,6 +36,19 @@ class MemberActivityTest {
         chats.clear()
         assertTrue(discovery.savedChoices().isEmpty())
         assertTrue(chats.recentNames().isEmpty())
+    }
+
+    @Test
+    fun chatsComeBackAfterRestart() {
+        val before = ChatStore()
+        before.send("Eva", "Hej!", Instant.fromEpochMilliseconds(1_000))
+        before.receive("Maria", "Hej du!", Instant.fromEpochMilliseconds(2_000))
+        val after = ChatStore()
+        after.restore(before.savedChats())
+        assertEquals(listOf("Maria", "Eva"), after.recentNames())
+        assertEquals(before.messagesWith("Eva"), after.messagesWith("Eva"))
+        assertEquals(ChatStatus.Unread, after.statusWith("Maria"))
+        assertEquals(ChatStatus.Sent, after.statusWith("Eva"))
     }
 
     @Test

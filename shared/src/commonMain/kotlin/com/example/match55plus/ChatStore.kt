@@ -30,8 +30,8 @@ data class ChatMessage(
         }
 }
 
-// Håller reda på exempelsamtalen medan appen är igång.
-// Inget skickas till någon och inget sparas på telefonen eller i Firebase.
+// Håller reda på exempelsamtalen. App.kt sparar dem på användarens konto.
+// Inget skickas till någon annan.
 class ChatStore {
 
     private val conversations = mutableStateMapOf<String, List<ChatMessage>>()
@@ -61,6 +61,20 @@ class ChatStore {
     fun delete(name: String) {
         conversations.remove(name)
         unreadNames.remove(name)
+    }
+
+    // Samtalen i den form som sparas på kontot
+    fun savedChats(): List<SavedChat> = conversations.map { (name, messages) ->
+        SavedChat(name, messages.takeLast(MAX_SAVED_MESSAGES), unreadNames[name] == true)
+    }
+
+    // Lägger tillbaka sparade samtal när användaren loggar in
+    fun restore(saved: List<SavedChat>) {
+        clear()
+        saved.filter { it.messages.isNotEmpty() }.forEach { chat ->
+            conversations[chat.name] = chat.messages
+            if (chat.unread) unreadNames[chat.name] = true
+        }
     }
 
     // Tar bort alla samtal

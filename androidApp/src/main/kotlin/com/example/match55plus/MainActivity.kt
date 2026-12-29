@@ -34,6 +34,7 @@ class MainActivity : ComponentActivity() {
         )
         val birthDateStore = FirebaseBirthDateStore()
         val activityStore = FirebaseMemberActivityStore()
+        val memberChatStore = FirebaseMemberChatStore()
 
         setContent {
 
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity() {
                 profileDraftStore = profileDraftStore,
                 birthDateStore = birthDateStore,
                 activityStore = activityStore,
+                memberChatStore = memberChatStore,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 profilePhoto = { photo, editable, onChange, onBusy ->
                     AndroidProfilePhoto(photo, editable, onChange, onBusy)

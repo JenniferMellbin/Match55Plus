@@ -81,3 +81,22 @@ test('only the verified owner can read and change saved choices', async () => {
     await assertFails(setDoc(own, activity(change)));
   }
 });
+const chats = (changes = {}) => ({
+  chats: [{ name: 'Eva', unread: false, messages: [{ text: 'Hej!', sentAt: 1, fromMe: true }] }],
+  updatedAt: serverTimestamp(), ...changes
+});
+test('only the verified owner can read and change saved chats', async () => {
+  const own = doc(owner().firestore(), 'memberChats/alice');
+  await assertSucceeds(setDoc(own, chats()));
+  await assertSucceeds(getDoc(own));
+  await assertSucceeds(setDoc(own, chats({ chats: [] })));
+  for (const context of [env.authenticatedContext('bob', { email_verified: true }),
+    env.authenticatedContext('alice', { email_verified: false }), env.unauthenticatedContext()]) {
+    const target = doc(context.firestore(), 'memberChats/alice');
+    await assertFails(getDoc(target));
+    await assertFails(setDoc(target, chats()));
+  }
+  for (const change of [{ chats: 'Hej' }, { chats: Array(501).fill({}) }, { admin: true }, { updatedAt: null }]) {
+    await assertFails(setDoc(own, chats(change)));
+  }
+});

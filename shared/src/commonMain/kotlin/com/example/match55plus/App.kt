@@ -28,8 +28,6 @@ import match55plus.shared.generated.resources.google_logo
 import match55plus.shared.generated.resources.apple_logo
 import match55plus.shared.generated.resources.facebook_logo
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -73,6 +71,7 @@ fun App(
     profileDraftStore: ProfileDraftStore? = null,
     birthDateStore: BirthDateStore? = null,
     activityStore: MemberActivityStore? = null,
+    memberChatStore: MemberChatStore? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
@@ -82,34 +81,43 @@ fun App(
 
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
-    // Töms när användaren loggar ut. Valen och blockeringarna finns kvar på kontot.
+    // Töms när användaren loggar ut. Allt finns kvar på kontot.
     val discoveryStore = remember(signedInUser?.uid) { DiscoveryStore() }
     val chatStore = remember(signedInUser?.uid) { ChatStore() }
     var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     var newMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     val safetyStore = remember(signedInUser?.uid) { SafetyStore() }
     // Sparade val ska vara hämtade innan nya får sparas
-    var activityLoaded by remember(signedInUser?.uid) { mutableStateOf(activityStore == null) }
+    var activityLoaded by remember(signedInUser?.uid) {
+        mutableStateOf(activityStore == null && memberChatStore == null)
+    }
     var activityNotSaved by remember(signedInUser?.uid) { mutableStateOf(false) }
     var saveAttempt by remember(signedInUser?.uid) { mutableIntStateOf(0) }
 
-    // Sparar på kontot varje gång ett val eller en blockering ändras
-    LaunchedEffect(signedInUser?.uid, activityLoaded, saveAttempt) {
-        val userId = signedInUser?.uid
-        if (userId == null || activityStore == null || !activityLoaded) return@LaunchedEffect
-        snapshotFlow { MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames()) }
-            // Det som just hämtades behöver inte sparas igen
-            .drop(if (saveAttempt == 0) 1 else 0)
-            .collectLatest { activity ->
-                try {
-                    activityStore.save(userId, activity)
-                    activityNotSaved = false
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    activityNotSaved = true
-                }
+    var chatsNotSaved by remember(signedInUser?.uid) { mutableStateOf(false) }
+
+    // Sparar på kontot varje gång ett val, en blockering eller ett samtal ändras
+    signedInUser?.uid?.let { userId ->
+        key(userId) {
+            if (activityStore != null) {
+                SaveOnChange(
+                    ready = activityLoaded,
+                    attempt = saveAttempt,
+                    current = { MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames()) },
+                    save = { activityStore.save(userId, it) },
+                    onResult = { activityNotSaved = !it }
+                )
             }
+            if (memberChatStore != null) {
+                SaveOnChange(
+                    ready = activityLoaded,
+                    attempt = saveAttempt,
+                    current = { chatStore.savedChats() },
+                    save = { memberChatStore.save(userId, it) },
+                    onResult = { chatsNotSaved = !it }
+                )
+            }
+        }
     }
     var reportProfile by remember(signedInUser?.uid) { mutableStateOf<ExampleProfile?>(null) }
     var reportPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
@@ -257,13 +265,15 @@ fun App(
                         onLogout = { logout() }
                     )
                 }
-            } else if (member != null && !activityLoaded && activityStore != null) {
+            } else if (member != null && !activityLoaded) {
                 LoadActivityScreen(
                     userId = member.uid,
-                    store = activityStore,
-                    onLoaded = {
-                        discoveryStore.restore(it.choices)
-                        safetyStore.restore(it.blocked)
+                    load = {
+                        val activity = activityStore?.load(member.uid) ?: MemberActivity()
+                        val chats = memberChatStore?.load(member.uid).orEmpty()
+                        discoveryStore.restore(activity.choices)
+                        safetyStore.restore(activity.blocked)
+                        chatStore.restore(chats)
                         activityLoaded = true
                     },
                     onLogout = { logout() }
@@ -438,7 +448,7 @@ fun App(
                 }
             }
             }
-            if (showNavigation && activityNotSaved) {
+            if (showNavigation && (activityNotSaved || chatsNotSaved)) {
                 ActivityNotSavedBar(onRetry = { saveAttempt++ })
             }
             if (showNavigation) {

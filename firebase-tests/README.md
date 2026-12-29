@@ -17,7 +17,10 @@ remain in the app's private local draft storage and are never uploaded.
 
 - `memberActivity/{uid}` contains the member's own Discover choices and blocked
   profiles. Its owner-only rule was published on 2026-12-29. Matches are
-  calculated from the choices. Chat messages are not saved yet.
+  calculated from the choices.
+- `memberChats/{uid}` contains the member's own example chats, at most the 100
+  latest messages in each. Its owner-only rule was published on 2026-12-29.
+  Real chats between two members need a different, shared structure.
 
 ## Behavior
 

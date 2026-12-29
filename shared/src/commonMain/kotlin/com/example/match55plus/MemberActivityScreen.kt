@@ -11,14 +11,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 
-// Hämtar valen och blockeringarna innan Upptäck visas.
+// Hämtar val, blockeringar och samtal innan Upptäck visas.
 // Därför kan en blockerad person inte synas ens en kort stund.
 @Composable
 internal fun LoadActivityScreen(
     userId: String,
-    store: MemberActivityStore,
-    onLoaded: (MemberActivity) -> Unit,
+    load: suspend () -> Unit,
     onLogout: () -> Unit
 ) {
     var attempt by remember { mutableIntStateOf(0) }
@@ -27,7 +28,7 @@ internal fun LoadActivityScreen(
     LaunchedEffect(userId, attempt) {
         failed = false
         try {
-            onLoaded(store.load(userId))
+            load()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -45,18 +46,46 @@ internal fun LoadActivityScreen(
         if (failed) {
             BirthDateMessage(
                 title = "Något gick fel",
-                text = "Vi kunde inte hämta dina val. Kontrollera anslutningen och försök igen."
+                text = "Vi kunde inte hämta dina uppgifter. Kontrollera anslutningen och försök igen."
             )
             BirthDatePrimaryButton("Försök igen") { attempt++ }
             BirthDateSecondaryButton("Logga ut", onClick = onLogout)
         } else {
             CircularProgressIndicator(color = RoseGold)
-            Text("Hämtar dina val…", color = Cream, fontSize = 17.sp)
+            Text("Hämtar dina uppgifter…", color = Cream, fontSize = 17.sp)
         }
     }
 }
 
-// Visas ovanför menyn när det senaste valet inte har sparats
+// Sparar på kontot varje gång innehållet i current ändras.
+// attempt räknas upp när användaren trycker på Försök igen.
+@Composable
+internal fun <T> SaveOnChange(
+    ready: Boolean,
+    attempt: Int,
+    current: () -> T,
+    save: suspend (T) -> Unit,
+    onResult: (saved: Boolean) -> Unit
+) {
+    LaunchedEffect(ready, attempt) {
+        if (!ready) return@LaunchedEffect
+        snapshotFlow(current)
+            // Det som just hämtades behöver inte sparas igen
+            .drop(if (attempt == 0) 1 else 0)
+            .collectLatest { value ->
+                try {
+                    save(value)
+                    onResult(true)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    onResult(false)
+                }
+            }
+    }
+}
+
+// Visas ovanför menyn när den senaste ändringen inte har sparats
 @Composable
 internal fun ActivityNotSavedBar(onRetry: () -> Unit) {
     Row(
@@ -64,7 +93,7 @@ internal fun ActivityNotSavedBar(onRetry: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            "Dina senaste val är inte sparade än.",
+            "Det senaste du gjorde är inte sparat än.",
             color = Cream, fontSize = 15.sp, modifier = Modifier.weight(1f)
         )
         TextButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) {
