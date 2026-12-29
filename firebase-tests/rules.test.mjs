@@ -62,3 +62,22 @@ test('birth dates are private and must be at least 55 years ago', async () => {
     await assertFails(setDoc(own, birthDate(change)));
   }
 });
+const activity = (changes = {}) => ({
+  choices: [{ name: 'Eva', goal: 'Both', unmatched: false }], blocked: ['Lars'],
+  updatedAt: serverTimestamp(), ...changes
+});
+test('only the verified owner can read and change saved choices', async () => {
+  const own = doc(owner().firestore(), 'memberActivity/alice');
+  await assertSucceeds(getDoc(own));
+  await assertSucceeds(setDoc(own, activity()));
+  await assertSucceeds(setDoc(own, activity({ choices: [], blocked: [] })));
+  for (const context of [env.authenticatedContext('bob', { email_verified: true }),
+    env.authenticatedContext('alice', { email_verified: false }), env.unauthenticatedContext()]) {
+    const target = doc(context.firestore(), 'memberActivity/alice');
+    await assertFails(getDoc(target));
+    await assertFails(setDoc(target, activity()));
+  }
+  for (const change of [{ choices: 'Eva' }, { blocked: Array(501).fill('x') }, { admin: true }, { updatedAt: null }]) {
+    await assertFails(setDoc(own, activity(change)));
+  }
+});

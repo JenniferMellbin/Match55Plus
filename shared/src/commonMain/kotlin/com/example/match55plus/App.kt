@@ -28,6 +28,8 @@ import match55plus.shared.generated.resources.google_logo
 import match55plus.shared.generated.resources.apple_logo
 import match55plus.shared.generated.resources.facebook_logo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 // Appens gemensamma färgtema
@@ -69,6 +71,7 @@ fun App(
     socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
     profileDraftStore: ProfileDraftStore? = null,
     birthDateStore: BirthDateStore? = null,
+    activityStore: MemberActivityStore? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
@@ -78,12 +81,35 @@ fun App(
 
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
-    // Valen i Upptäck och samtalen töms när användaren loggar ut
+    // Töms när användaren loggar ut. Valen och blockeringarna finns kvar på kontot.
     val discoveryStore = remember(signedInUser?.uid) { DiscoveryStore() }
     val chatStore = remember(signedInUser?.uid) { ChatStore() }
     var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     var newMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     val safetyStore = remember(signedInUser?.uid) { SafetyStore() }
+    // Sparade val ska vara hämtade innan nya får sparas
+    var activityLoaded by remember(signedInUser?.uid) { mutableStateOf(activityStore == null) }
+    var activityNotSaved by remember(signedInUser?.uid) { mutableStateOf(false) }
+    var saveAttempt by remember(signedInUser?.uid) { mutableIntStateOf(0) }
+
+    // Sparar på kontot varje gång ett val eller en blockering ändras
+    LaunchedEffect(signedInUser?.uid, activityLoaded, saveAttempt) {
+        val userId = signedInUser?.uid
+        if (userId == null || activityStore == null || !activityLoaded) return@LaunchedEffect
+        snapshotFlow { MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames()) }
+            // Det som just hämtades behöver inte sparas igen
+            .drop(if (saveAttempt == 0) 1 else 0)
+            .collectLatest { activity ->
+                try {
+                    activityStore.save(userId, activity)
+                    activityNotSaved = false
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    activityNotSaved = true
+                }
+            }
+    }
     var reportProfile by remember(signedInUser?.uid) { mutableStateOf<ExampleProfile?>(null) }
     var reportPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
@@ -181,7 +207,7 @@ fun App(
 
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
-            val showNavigation = member != null && !needsAgeCheck &&
+            val showNavigation = member != null && !needsAgeCheck && activityLoaded &&
                     currentScreen != AppScreen.Chat &&
                     currentScreen != AppScreen.Report && newMatch == null
 
@@ -198,6 +224,17 @@ fun App(
                         onLogout = { logout() }
                     )
                 }
+            } else if (member != null && !activityLoaded && activityStore != null) {
+                LoadActivityScreen(
+                    userId = member.uid,
+                    store = activityStore,
+                    onLoaded = {
+                        discoveryStore.restore(it.choices)
+                        safetyStore.restore(it.blocked)
+                        activityLoaded = true
+                    },
+                    onLogout = { logout() }
+                )
             } else when (currentScreen) {
 
                 // Visar välkomstskärmen
@@ -363,6 +400,9 @@ fun App(
                     )
                 }
             }
+            }
+            if (showNavigation && activityNotSaved) {
+                ActivityNotSavedBar(onRetry = { saveAttempt++ })
             }
             if (showNavigation) {
                 MainNavigation(currentScreen, onSelect = { currentScreen = it })

@@ -1,0 +1,58 @@
+package com.example.match55plus
+
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import java.io.IOException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
+
+// Sparar val och blockeringar i Firestore under memberActivity/{användarens id}
+class FirebaseMemberActivityStore : MemberActivityStore {
+
+    // Pekar ut användarens eget dokument i Firestore
+    private fun document(userId: String) =
+        FirebaseFirestore.getInstance().collection("memberActivity").document(userId)
+
+    // Hämtar valen och blockeringarna, eller tomma listor för ett nytt konto
+    override suspend fun load(userId: String): MemberActivity = bounded {
+        val doc = document(userId).get().await()
+        val choices = (doc.get("choices") as? List<*>).orEmpty().mapNotNull { item ->
+            val choice = item as? Map<*, *>
+            val name = choice?.get("name") as? String
+            if (choice == null || name == null) {
+                null
+            } else {
+                SavedChoice(
+                    name = name,
+                    goal = RelationshipGoal.entries.find { it.name == choice["goal"] },
+                    unmatched = choice["unmatched"] == true
+                )
+            }
+        }
+        val blocked = (doc.get("blocked") as? List<*>).orEmpty().filterIsInstance<String>()
+        MemberActivity(choices, blocked)
+    }
+
+    // Sparar allt i ett dokument. Utan nät skickar Firebase det när nätet är tillbaka.
+    override suspend fun save(userId: String, activity: MemberActivity) {
+        val data = mapOf(
+            "choices" to activity.choices.map {
+                mapOf("name" to it.name, "goal" to it.goal?.name, "unmatched" to it.unmatched)
+            },
+            "blocked" to activity.blocked,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        bounded { document(userId).set(data).await() }
+    }
+
+    // Avbryter väntan om Firebase inte svarar
+    private suspend fun <T> bounded(block: suspend () -> T): T = try {
+        withTimeout(15_000) { block() }
+    } catch (timeout: TimeoutCancellationException) {
+        currentCoroutineContext().ensureActive()
+        throw IOException("Firebase svarade inte i tid", timeout)
+    }
+}

@@ -28,7 +28,7 @@ internal fun commonGoal(mine: RelationshipGoal?, theirs: RelationshipGoal?): Rel
     else -> null
 }
 
-// Håller reda på valen i Upptäck medan appen är igång.
+// Håller reda på valen i Upptäck. App.kt sparar dem på användarens konto.
 // Exempelprofilernas egna val finns i likesYouFor i DiscoverScreen.kt.
 internal class DiscoveryStore {
 
@@ -57,6 +57,20 @@ internal class DiscoveryStore {
     fun unmatch(profile: ExampleProfile) {
         val index = choices.indexOfFirst { it.profile.name == profile.name }
         if (index >= 0) choices[index] = choices[index].copy(unmatched = true)
+    }
+
+    // Valen i den form som sparas på kontot
+    fun savedChoices(): List<SavedChoice> =
+        choices.map { SavedChoice(it.profile.name, it.goal, it.unmatched) }
+
+    // Lägger tillbaka sparade val när användaren loggar in
+    fun restore(saved: List<SavedChoice>) {
+        choices.clear()
+        saved.forEach { choice ->
+            exampleProfiles.find { it.name == choice.name }?.let { profile ->
+                choices.add(DiscoveryChoice(profile, choice.goal, choice.unmatched))
+            }
+        }
     }
 
     // Visar överhoppade profiler igen. Matchningarna behålls.

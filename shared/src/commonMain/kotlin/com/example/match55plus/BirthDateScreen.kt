@@ -219,7 +219,7 @@ fun BirthDateScreen(
 
 // Rubrik och text högst upp på skärmen
 @Composable
-private fun BirthDateMessage(title: String, text: String) {
+internal fun BirthDateMessage(title: String, text: String) {
     Text(
         title,
         color = RoseGold,
@@ -239,7 +239,7 @@ private fun BirthDateMessage(title: String, text: String) {
 
 // Guldfärgad huvudknapp
 @Composable
-private fun BirthDatePrimaryButton(
+internal fun BirthDatePrimaryButton(
     text: String,
     enabled: Boolean = true,
     onClick: () -> Unit
@@ -262,7 +262,7 @@ private fun BirthDatePrimaryButton(
 
 // Knapp med ram för det andra valet
 @Composable
-private fun BirthDateSecondaryButton(text: String, onClick: () -> Unit) {
+internal fun BirthDateSecondaryButton(text: String, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),

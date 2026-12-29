@@ -220,7 +220,7 @@ internal fun DiscoverScreen(
         }
 
         Text(
-            text = "Exempelprofiler · Valen sparas inte",
+            text = "Exempelprofiler · Inga riktiga personer",
             color = DustyRose,
             fontSize = 15.sp
         )

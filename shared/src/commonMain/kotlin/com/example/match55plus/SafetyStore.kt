@@ -12,8 +12,8 @@ internal enum class ReportReason(val label: String) {
     Other("Något annat")
 }
 
-// Håller reda på blockerade exempelprofiler medan appen är igång.
-// Inget skickas eller sparas i Firebase ännu.
+// Håller reda på blockerade exempelprofiler. App.kt sparar dem på användarens konto.
+// Anmälningar skickas inte ännu.
 internal class SafetyStore {
 
     private val blockedProfiles = mutableStateListOf<ExampleProfile>()
@@ -21,6 +21,15 @@ internal class SafetyStore {
     // Alla blockerade, den senaste först
     val blocked: List<ExampleProfile>
         get() = blockedProfiles.asReversed().toList()
+
+    // Namnen i den form som sparas på kontot
+    fun savedNames(): List<String> = blockedProfiles.map { it.name }
+
+    // Lägger tillbaka sparade blockeringar när användaren loggar in
+    fun restore(names: List<String>) {
+        blockedProfiles.clear()
+        blockedProfiles.addAll(names.mapNotNull { name -> exampleProfiles.find { it.name == name } })
+    }
 
     // Kontrollerar om en person är blockerad
     fun isBlocked(profile: ExampleProfile): Boolean =

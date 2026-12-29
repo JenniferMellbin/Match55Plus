@@ -15,6 +15,10 @@ remain in the app's private local draft storage and are never uploaded.
   always null for compatibility with the deployed schema. No image bytes or
   download URLs are written to Firestore.
 
+- `memberActivity/{uid}` contains the member's own Discover choices and blocked
+  profiles. Its owner-only rule was published on 2026-12-29. Matches are
+  calculated from the choices. Chat messages are not saved yet.
+
 ## Behavior
 
 Save writes a local draft with a durable pending marker before attempting the
