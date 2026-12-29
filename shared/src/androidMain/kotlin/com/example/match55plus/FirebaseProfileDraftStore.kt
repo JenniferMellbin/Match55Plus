@@ -16,6 +16,7 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
     private val auth get() = FirebaseAuth.getInstance()
     private val database get() = FirebaseFirestore.getInstance()
 
+    // Kontrollerar att rätt användare är inloggad och har verifierat sin e-post
     private suspend fun requireOwner(userId: String) {
         val user = requireNotNull(auth.currentUser)
         check(user.uid == userId && user.isEmailVerified)
@@ -23,6 +24,7 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
         user.getIdToken(true).await()
     }
 
+    // Hämtar profiltexten från Firestore, eller null om den inte finns
     override suspend fun load(userId: String): ProfileDraft? = bounded(25_000) {
         requireOwner(userId)
         val doc = database.collection("privateProfiles").document(userId).get(Source.SERVER).await()
@@ -36,6 +38,7 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
         ).also { require(it.validationError() == null) }
     }
 
+    // Sparar profiltexten i Firestore. Bilden skickas aldrig med.
     override suspend fun save(userId: String, draft: ProfileDraft) = bounded(40_000) {
         val profile = draft.normalized()
         require(profile.validationError() == null)
@@ -61,6 +64,7 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
         Unit
     }
 
+    // Avbryter om Firebase inte svarar i tid
     private suspend fun <T> bounded(milliseconds: Long, block: suspend () -> T): T = try {
         withTimeout(milliseconds) { block() }
     } catch (timeout: TimeoutCancellationException) {

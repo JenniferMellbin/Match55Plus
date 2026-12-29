@@ -7,9 +7,13 @@ class SyncedProfileDraftStore(
     private val local: ProfileDraftStore,
     private val remote: ProfileDraftStore
 ) : ProfileDraftStore {
+    // Hämtar bara själva utkastet
     override suspend fun load(userId: String) = loadResult(userId).draft
+
+    // Sparar utkastet utan att lämna besked om var
     override suspend fun save(userId: String, draft: ProfileDraft) { saveResult(userId, draft) }
 
+    // Hämtar från kontot när det går, annars från telefonen
     override suspend fun loadResult(userId: String): ProfileLoadResult {
         val cached = local.load(userId)
         // Never replace a newer, unsynced local edit with an older server copy.
@@ -31,6 +35,7 @@ class SyncedProfileDraftStore(
         }
     }
 
+    // Sparar först på telefonen och sedan på kontot
     override suspend fun saveResult(userId: String, draft: ProfileDraft): ProfileSaveResult {
         val pending = draft.normalized().copy(pendingSync = true)
         local.save(userId, pending)

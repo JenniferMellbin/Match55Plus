@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+// Visar profilbilden och låter användaren välja, byta eller ta bort den
 @Composable
 fun AndroidProfilePhoto(photo: String?, editable: Boolean, onChange: (String?) -> Unit, onBusy: (Boolean) -> Unit) {
     val context = LocalContext.current

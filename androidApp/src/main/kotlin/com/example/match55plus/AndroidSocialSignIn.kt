@@ -28,6 +28,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
     private val auth get() = FirebaseAuth.getInstance()
     private var facebookCallbacks: CallbackManager? = null
 
+    // Startar inloggningen hos vald tjänst och översätter fel till svenska
     suspend fun signIn(provider: SocialProvider): AuthUser {
         try {
             val result = when (provider) {
@@ -57,6 +58,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         }
     }
 
+    // Låter användaren välja Google-konto och loggar in det i Firebase
     private suspend fun google(): AuthResult {
         val id = activity.resources.getIdentifier("default_web_client_id", "string", activity.packageName)
         val clientId = if (id != 0) activity.getString(id) else ""
@@ -71,6 +73,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         return auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
     }
 
+    // Öppnar Apples inloggningssida via Firebase
     private suspend fun apple(): AuthResult {
         val provider = OAuthProvider.newBuilder("apple.com")
             .setScopes(listOf("email", "name"))
@@ -79,6 +82,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         return (auth.pendingAuthResult ?: auth.startActivityForSignInWithProvider(activity, provider)).await()
     }
 
+    // Loggar in med Facebook och skickar inloggningen vidare till Firebase
     @Suppress("DEPRECATION")
     private suspend fun facebook(): AuthResult {
         val appId = activity.getString(R.string.facebook_app_id)
@@ -101,12 +105,17 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         val token = try {
             suspendCancellableCoroutine<String> { continuation ->
                 manager.registerCallback(callbacks, object : FacebookCallback<LoginResult> {
+                    // Facebook godkände inloggningen
                     override fun onSuccess(result: LoginResult) {
                         if (continuation.isActive) continuation.resume(result.accessToken.token)
                     }
+
+                    // Användaren stängde Facebooks fönster
                     override fun onCancel() {
                         if (continuation.isActive) continuation.resumeWithException(SocialLoginCancelledException())
                     }
+
+                    // Något gick fel hos Facebook
                     override fun onError(error: FacebookException) {
                         if (continuation.isActive) continuation.resumeWithException(
                             SocialLoginException("Facebook-inloggningen kunde inte slutföras. Försök igen eller använd e-post.")
@@ -123,6 +132,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         return auth.signInWithCredential(FacebookAuthProvider.getCredential(token)).await()
     }
 
+    // Tar emot svaret från Facebooks inloggning. Returnerar true om det hörde hit.
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean =
         facebookCallbacks?.onActivityResult(requestCode, resultCode, data) == true
 }

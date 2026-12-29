@@ -62,6 +62,7 @@ class ChatStore {
         unreadNames.remove(name)
     }
 
+    // Visar om det senaste meddelandet är oläst, läst eller skickat
     fun statusWith(name: String): ChatStatus = when {
         unreadNames[name] == true -> ChatStatus.Unread
         messagesWith(name).lastOrNull()?.fromMe == true -> ChatStatus.Sent

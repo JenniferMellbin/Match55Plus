@@ -6,7 +6,7 @@ enum class SocialProvider(val label: String) { Google("Google"), Apple("Apple"),
 class SocialLoginException(message: String) : Exception(message)
 class SocialLoginCancelledException : Exception()
 
-/** Preserve the same verified-email gate used by email login and Firestore rules. */
+// Loggar in med vald tjänst och släpper bara in användare med verifierad e-post
 suspend fun loginWithSocialProvider(
     auth: AuthService,
     provider: SocialProvider,

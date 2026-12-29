@@ -69,6 +69,7 @@ fun BirthDateScreen(
         }
     }
 
+    // Kontrollerar datumet och sparar det om användaren har fyllt 55 år
     fun submit() {
         if (isSaving) return
 
@@ -216,6 +217,7 @@ fun BirthDateScreen(
     }
 }
 
+// Rubrik och text högst upp på skärmen
 @Composable
 private fun BirthDateMessage(title: String, text: String) {
     Text(
@@ -235,6 +237,7 @@ private fun BirthDateMessage(title: String, text: String) {
     )
 }
 
+// Guldfärgad huvudknapp
 @Composable
 private fun BirthDatePrimaryButton(
     text: String,
@@ -257,6 +260,7 @@ private fun BirthDatePrimaryButton(
     }
 }
 
+// Knapp med ram för det andra valet
 @Composable
 private fun BirthDateSecondaryButton(text: String, onClick: () -> Unit) {
     OutlinedButton(

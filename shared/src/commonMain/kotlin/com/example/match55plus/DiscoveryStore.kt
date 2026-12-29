@@ -27,6 +27,7 @@ internal class DiscoveryStore {
     val hasSkipped: Boolean
         get() = choices.any { it.goal == null }
 
+    // Kontrollerar om användaren redan har tagit ställning till profilen
     fun hasChosen(profile: ExampleProfile): Boolean =
         choices.any { it.profile.name == profile.name }
 

@@ -12,6 +12,7 @@ import androidx.compose.ui.tooling.preview.Preview
 class MainActivity : ComponentActivity() {
     private lateinit var socialSignIn: AndroidSocialSignIn
 
+    // Skickar svaret från Facebook vidare till inloggningen
     @Deprecated("Facebook SDK activity result bridge")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (!socialSignIn.onActivityResult(requestCode, resultCode, data)) {
@@ -19,6 +20,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // Körs när appen startar. Skapar tjänsterna och visar appens skärmar.
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)

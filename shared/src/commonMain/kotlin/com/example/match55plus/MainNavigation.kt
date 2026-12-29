@@ -69,6 +69,7 @@ private val matchesIcon = ImageVector.Builder(
     }
 }.build()
 
+// Den nedre menyn med appens tre flikar
 @Composable
 fun MainNavigation(
     selected: AppScreen,

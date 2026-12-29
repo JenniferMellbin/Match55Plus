@@ -330,6 +330,8 @@ fun LoginScreen(
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var loginMessage by remember { mutableStateOf<String?>(null) }
+
+    // Loggar in med Google, Apple eller Facebook och visar eventuella fel
     fun login(provider: SocialProvider) {
         if (busy) return
         if (auth == null || socialSignIn == null) {

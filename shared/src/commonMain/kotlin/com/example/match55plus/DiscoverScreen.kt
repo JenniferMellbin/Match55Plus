@@ -110,6 +110,7 @@ internal val exampleProfiles = listOf(
     )
 )
 
+// Visar en profil i taget. Användaren kan hoppa över eller välja vänskap eller kärlek.
 @Composable
 internal fun DiscoverScreen(
     store: DiscoveryStore,
@@ -167,6 +168,7 @@ internal fun DiscoverScreen(
         90.dp.toPx()
     }
 
+    // Sparar valet och går till nästa profil. Meddelar appen om det blev en matchning.
     fun choose(interest: RelationshipGoal?) {
         if (profile == null) return
 
@@ -773,6 +775,7 @@ private fun DiscoverEndButton(text: String, onClick: () -> Unit) {
     }
 }
 
+// Ett val i filterrutan, med en bock när det är valt
 @Composable
 private fun FilterChoice(
     label: String,

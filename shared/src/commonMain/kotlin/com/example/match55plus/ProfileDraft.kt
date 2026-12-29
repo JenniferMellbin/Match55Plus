@@ -16,6 +16,7 @@ data class ProfileDraft(
     val photoBase64: String? = null,
     val pendingSync: Boolean = false
 ) {
+    // Tar bort onödiga mellanslag i början och slutet av texterna
     fun normalized() = copy(
         displayName = displayName.trim(),
         city = city.trim(),
@@ -37,9 +38,16 @@ data class ProfileDraft(
 
 // Utkast sparas per konto. Ingen profil publiceras genom denna tjänst.
 interface ProfileDraftStore {
+    // Hämtar användarens utkast, eller null om det inte finns något
     suspend fun load(userId: String): ProfileDraft?
+
+    // Sparar användarens utkast
     suspend fun save(userId: String, draft: ProfileDraft)
+
+    // Hämtar utkastet och berättar om det kommer från kontot eller telefonen
     suspend fun loadResult(userId: String) = ProfileLoadResult(load(userId), ProfileSyncStatus.LocalOnly)
+
+    // Sparar utkastet och berättar var det sparades
     suspend fun saveResult(userId: String, draft: ProfileDraft): ProfileSaveResult {
         save(userId, draft)
         return ProfileSaveResult(ProfileSyncStatus.LocalOnly)

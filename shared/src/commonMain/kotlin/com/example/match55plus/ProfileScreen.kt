@@ -63,6 +63,7 @@ fun ProfileScreen(
         }
     }
 
+    // Uppdaterar formuläret och tar bort gamla felmeddelanden
     fun update(value: ProfileDraft) {
         draft = value
         error = ""
@@ -222,6 +223,7 @@ fun ProfileScreen(
     }
 }
 
+// Textfält med rubrik och räknare för antal tecken
 @Composable
 private fun ProfileField(
     label: String,

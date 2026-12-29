@@ -50,6 +50,7 @@ internal val loveIcon = ImageVector.Builder("Love", 32.dp, 32.dp, 24f, 24f).appl
     }
 }.build()
 
+// Raden med de tre runda knapparna i Upptäck
 @Composable
 fun DiscoveryActions(onSkip: () -> Unit, onFriendship: () -> Unit, onLove: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp),
@@ -63,6 +64,7 @@ fun DiscoveryActions(onSkip: () -> Unit, onFriendship: () -> Unit, onLove: () ->
     }
 }
 
+// En rund knapp med symbol och text. Den krymper lite när man trycker.
 @Composable
 private fun DiscoveryAction(
     label: String, icon: ImageVector, background: Color, border: Color, tint: Color,

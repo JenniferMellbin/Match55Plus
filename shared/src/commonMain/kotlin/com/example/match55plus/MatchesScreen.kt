@@ -131,6 +131,7 @@ internal fun MatchesScreen(
     }
 }
 
+// Rubrik för en del av sidan
 @Composable
 private fun SectionTitle(text: String) {
     Text(text, color = RoseGold, fontSize = 19.sp, fontWeight = FontWeight.Bold)

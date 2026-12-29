@@ -15,9 +15,11 @@ class FirebaseBirthDateStore : BirthDateStore {
 
     private val database get() = FirebaseFirestore.getInstance()
 
+    // Pekar ut användarens eget dokument i Firestore
     private fun document(userId: String) =
         database.collection("birthDates").document(userId)
 
+    // Hämtar det sparade födelsedatumet, eller null om det saknas
     override suspend fun load(userId: String): LocalDate? = bounded {
         val doc = document(userId).get().await()
 
@@ -32,6 +34,7 @@ class FirebaseBirthDateStore : BirthDateStore {
         }
     }
 
+    // Sparar födelsedatumet om det inte redan finns ett
     override suspend fun save(userId: String, birthDate: LocalDate) {
         val data = mapOf(
             "year" to birthDate.year,
