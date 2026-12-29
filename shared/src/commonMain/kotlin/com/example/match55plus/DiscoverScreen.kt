@@ -31,9 +31,15 @@ import match55plus.shared.generated.resources.Res
 import match55plus.shared.generated.resources.profile_eva_1
 import match55plus.shared.generated.resources.profile_eva_2
 import match55plus.shared.generated.resources.profile_eva_3
-import match55plus.shared.generated.resources.profile_lars
-import match55plus.shared.generated.resources.profile_maria
-import match55plus.shared.generated.resources.profile_anders
+import match55plus.shared.generated.resources.profile_lars_1
+import match55plus.shared.generated.resources.profile_lars_2
+import match55plus.shared.generated.resources.profile_lars_3
+import match55plus.shared.generated.resources.profile_maria_1
+import match55plus.shared.generated.resources.profile_maria_2
+import match55plus.shared.generated.resources.profile_maria_3
+import match55plus.shared.generated.resources.profile_anders_1
+import match55plus.shared.generated.resources.profile_anders_2
+import match55plus.shared.generated.resources.profile_anders_3
 import kotlin.math.abs
 
 internal data class ExampleProfile(
@@ -71,7 +77,11 @@ internal val exampleProfiles = listOf(
         "Jag gillar trädgård, utflykter och samtal som får ta sin tid. Söker nya vänner att upptäcka Skåne med.",
         "Trädgård · Natur · Utflykter",
         RelationshipGoal.Friendship,
-        listOf(Res.drawable.profile_lars),
+        listOf(
+            Res.drawable.profile_lars_1,
+            Res.drawable.profile_lars_2,
+            Res.drawable.profile_lars_3
+        ),
         likesYouFor = RelationshipGoal.Friendship
     ),
     ExampleProfile(
@@ -79,7 +89,11 @@ internal val exampleProfiles = listOf(
         "Nyfiken på livet och på dig. Jag tycker om att dansa, laga middag tillsammans och skratta åt vardagen.",
         "Dans · Middagar · Kultur",
         RelationshipGoal.Love,
-        listOf(Res.drawable.profile_maria),
+        listOf(
+            Res.drawable.profile_maria_1,
+            Res.drawable.profile_maria_2,
+            Res.drawable.profile_maria_3
+        ),
         likesYouFor = RelationshipGoal.Love
     ),
     ExampleProfile(
@@ -87,7 +101,11 @@ internal val exampleProfiles = listOf(
         "Kameran följer ofta med på mina promenader. Det vore fint att hitta sällskap till både konserter och vardagskaffet.",
         "Foto · Konserter · Promenader",
         RelationshipGoal.Both,
-        listOf(Res.drawable.profile_anders),
+        listOf(
+            Res.drawable.profile_anders_1,
+            Res.drawable.profile_anders_2,
+            Res.drawable.profile_anders_3
+        ),
         likesYouFor = null
     )
 )

@@ -1,6 +1,6 @@
 # Example profile portraits
 
-Generated with the built-in image_gen tool. Fictional people, used only for demo profiles.
+Fictional people generated with AI, used only for demo profiles.
 
 ## eva
 
@@ -14,22 +14,24 @@ fictional woman cooking in a bright kitchen in a blue shirt, and having coffee o
 
 ## lars
 
-Asset: shared/src/commonMain/composeResources/drawable/profile_lars.png
+Assets: profile_lars_1.jpg (garden portrait), profile_lars_2.jpg (planting flowers), profile_lars_3.jpg (hiking in a beech forest),
+all in shared/src/commonMain/composeResources/drawable.
 
-Prompt:
-Use case: photorealistic-natural. Asset type: fictional example profile portrait for a 55+ friendship and dating app. Lars, a fictional Swedish man aged 64, salt-and-pepper hair and short beard, kind smile, casual olive overshirt, leafy garden softly blurred behind him. Authentic candid portrait photograph with natural mature skin texture and age lines, soft daylight. Vertical 2:3 composition, waist-up, face centered horizontally in upper third, ample headroom and torso below so UI text can overlay lower quarter. One person only. No lettering, no logos, no watermark, no frame. Friendly ordinary person, not a fashion model.
+Generated in one ChatGPT conversation on 2026-12-29 so that the same fictional person appears in all three.
+Description: a fictional Swedish man aged 64, salt-and-pepper hair, short beard, kind smile, olive overshirt.
 
 ## maria
 
-Asset: shared/src/commonMain/composeResources/drawable/profile_maria.png
+Assets: profile_maria_1.jpg (outdoor cafe portrait), profile_maria_2.jpg (dancing), profile_maria_3.jpg (setting the dinner table),
+all in shared/src/commonMain/composeResources/drawable.
 
-Prompt:
-Use case: photorealistic-natural. Asset type: fictional example profile portrait for a 55+ friendship and dating app. Maria, a fictional woman aged 62 living in Sweden, shoulder-length dark brown hair with natural silver strands, warm olive complexion, joyful smile, burgundy blouse, softly blurred outdoor café. Authentic candid portrait photograph with natural mature skin texture and age lines, soft daylight. Vertical 2:3 composition, waist-up, face centered horizontally in upper third, ample headroom and torso below so UI text can overlay lower quarter. One person only. No lettering, no logos, no watermark, no frame. Friendly ordinary person, not a fashion model.
+Generated in one ChatGPT conversation on 2026-12-29 so that the same fictional person appears in all three.
+Description: a fictional woman aged 62 living in Sweden, shoulder-length dark brown hair with silver strands, warm olive complexion, burgundy blouse.
 
 ## anders
 
-Asset: shared/src/commonMain/composeResources/drawable/profile_anders.png
+Assets: profile_anders_1.jpg (coastal park portrait), profile_anders_2.jpg (with a camera by the sea), profile_anders_3.jpg (at a cafe),
+all in shared/src/commonMain/composeResources/drawable.
 
-Prompt:
-Use case: photorealistic-natural. Asset type: fictional example profile portrait for a 55+ friendship and dating app. Anders, a fictional Swedish man aged 67, swept-back grey hair, clean shaven, rectangular glasses, gentle smile, navy casual shirt, softly blurred coastal park. Authentic candid portrait photograph with natural mature skin texture and age lines, soft daylight. Vertical 2:3 composition, waist-up, face centered horizontally in upper third, ample headroom and torso below so UI text can overlay lower quarter. One person only. No lettering, no logos, no watermark, no frame. Friendly ordinary person, not a fashion model.
-
+Generated in one ChatGPT conversation on 2026-12-29 so that the same fictional person appears in all three.
+Description: a fictional Swedish man aged 67, swept-back grey hair, clean shaven, rectangular glasses, navy casual shirt.
