@@ -28,27 +28,21 @@ import org.jetbrains.compose.resources.painterResource
 
 internal data class ExampleMatch(val profile: ExampleProfile, val goal: RelationshipGoal)
 
-private fun exampleMatch(name: String, goal: RelationshipGoal) =
-    ExampleMatch(exampleProfiles.first { it.name == name }, goal)
-
-// Påhittade exempel tills riktiga matchningar finns
-internal val exampleMatches = listOf(
-    exampleMatch("Eva", RelationshipGoal.Friendship),
-    exampleMatch("Lars", RelationshipGoal.Friendship),
-    exampleMatch("Maria", RelationshipGoal.Love),
-    exampleMatch("Anders", RelationshipGoal.Love)
-)
-
 // Nya matchningar högst upp och pågående samtal under
 @Composable
-internal fun MatchesScreen(store: ChatStore, onOpenChat: (ExampleMatch) -> Unit) {
+internal fun MatchesScreen(
+    matches: List<ExampleMatch>,
+    store: ChatStore,
+    onOpenChat: (ExampleMatch) -> Unit,
+    onDiscover: () -> Unit
+) {
     var selected by remember { mutableStateOf<ExampleMatch?>(null) }
 
     val recentNames = store.recentNames()
     val conversations = recentNames.mapNotNull { name ->
-        exampleMatches.find { it.profile.name == name }
+        matches.find { it.profile.name == name }
     }
-    val newMatches = exampleMatches.filter { it.profile.name !in recentNames }
+    val newMatches = matches.filter { it.profile.name !in recentNames }
 
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
@@ -66,7 +60,28 @@ internal fun MatchesScreen(store: ChatStore, onOpenChat: (ExampleMatch) -> Unit)
             SectionTitle("Nya matchningar")
             if (newMatches.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text("Inga nya matchningar just nu.", color = Cream, fontSize = 17.sp)
+                Text(
+                    if (matches.isEmpty()) {
+                        "Inga matchningar än. Gå till Upptäck och välj Vänskap eller Kärlek."
+                    } else {
+                        "Inga nya matchningar just nu."
+                    },
+                    color = Cream, fontSize = 17.sp, lineHeight = 25.sp
+                )
+            }
+            if (matches.isEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = onDiscover,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RoseGold,
+                        contentColor = Burgundy
+                    )
+                ) {
+                    Text("Gå till Upptäck", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -86,7 +101,8 @@ internal fun MatchesScreen(store: ChatStore, onOpenChat: (ExampleMatch) -> Unit)
             if (conversations.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "Tryck på en matchning för att skriva ditt första meddelande.",
+                    if (matches.isEmpty()) "Inga samtal ännu."
+                    else "Tryck på en matchning för att skriva ditt första meddelande.",
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             }

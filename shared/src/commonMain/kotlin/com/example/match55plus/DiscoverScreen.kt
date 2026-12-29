@@ -21,6 +21,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,7 +80,11 @@ internal val exampleProfiles = listOf(
 )
 
 @Composable
-fun DiscoverScreen(onBack: () -> Unit) {
+internal fun DiscoverScreen(
+    store: DiscoveryStore,
+    onMatch: (ExampleMatch) -> Unit,
+    onShowMatches: () -> Unit
+) {
 
     // Aktiva sökfilter
     var minAge by remember { mutableIntStateOf(55) }
@@ -90,7 +95,7 @@ fun DiscoverScreen(onBack: () -> Unit) {
 
     var showFilters by remember { mutableStateOf(false) }
 
-    // Profiler som matchar sökfiltret
+    // Profiler som matchar sökfiltret och som du inte har valt än
     val filteredProfiles = exampleProfiles.filter { profile ->
         val ageMatches = profile.age in minAge..maxAge
 
@@ -104,47 +109,39 @@ fun DiscoverScreen(onBack: () -> Unit) {
                         profile.goal == RelationshipGoal.Both
         }
 
-        ageMatches && goalMatches
+        ageMatches && goalMatches && !store.hasChosen(profile)
     }
 
-    var index by remember { mutableIntStateOf(0) }
+    // Den första i listan visas. När du väljer försvinner den och nästa kommer fram.
+    val profile = filteredProfiles.firstOrNull()
+    val profileName = profile?.name
 
-    var photoIndex by remember(index, minAge, maxAge, selectedFilter) {
+    var photoIndex by remember(profileName, minAge, maxAge, selectedFilter) {
         mutableIntStateOf(0)
     }
 
-    var drag by remember(index, minAge, maxAge, selectedFilter) {
+    var drag by remember(profileName, minAge, maxAge, selectedFilter) {
         mutableFloatStateOf(0f)
     }
 
-    var showSwipeChoice by remember(index, minAge, maxAge, selectedFilter) {
+    var showSwipeChoice by remember(profileName, minAge, maxAge, selectedFilter) {
         mutableStateOf(false)
     }
 
-    var showFullPresentation by remember(index, minAge, maxAge, selectedFilter) {
+    var showFullPresentation by remember(profileName, minAge, maxAge, selectedFilter) {
         mutableStateOf(false)
-    }
-
-    val likedGoals = remember {
-        mutableStateListOf<RelationshipGoal>()
     }
 
     val threshold = with(LocalDensity.current) {
         90.dp.toPx()
     }
 
-    val profile = filteredProfiles.getOrNull(index)
-
     fun choose(interest: RelationshipGoal?) {
         if (profile == null) return
 
-        if (interest != null) {
-            likedGoals.add(interest)
-        }
-
         drag = 0f
         showSwipeChoice = false
-        index++
+        store.choose(profile, interest)?.let(onMatch)
     }
 
     Column(
@@ -182,7 +179,7 @@ fun DiscoverScreen(onBack: () -> Unit) {
         }
 
         Text(
-            text = "AI-exempelprofiler · Dina val sparas inte",
+            text = "AI-exempelprofiler · Valen försvinner när appen stängs",
             color = DustyRose,
             fontSize = 12.sp
         )
@@ -200,7 +197,7 @@ fun DiscoverScreen(onBack: () -> Unit) {
                         rotationZ = (drag / threshold * 6f)
                             .coerceIn(-12f, 12f)
                     }
-                    .pointerInput(index, minAge, maxAge, selectedFilter) {
+                    .pointerInput(profileName, minAge, maxAge, selectedFilter) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 when {
@@ -400,64 +397,45 @@ fun DiscoverScreen(onBack: () -> Unit) {
                     .weight(1f)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(
+                    16.dp,
+                    Alignment.CenterVertically
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
 
+                // Finns det profiler kvar är det filtret som döljer dem
+                val hiddenByFilter = exampleProfiles.any { !store.hasChosen(it) }
+
                 Text(
-                    text = if (filteredProfiles.isEmpty()) {
-                        "Inga profiler matchar dina filter"
+                    text = if (hiddenByFilter) {
+                        "Inga fler profiler matchar dina filter"
                     } else {
                         "Du har sett alla profiler"
                     },
                     color = Cream,
-                    fontSize = 22.sp
+                    fontSize = 22.sp,
+                    textAlign = TextAlign.Center
                 )
 
-                Spacer(Modifier.height(16.dp))
+                if (hiddenByFilter) {
+                    DiscoverEndButton("Ändra filter") { showFilters = true }
+                }
 
-                if (filteredProfiles.isEmpty()) {
-                    Button(
-                        onClick = { showFilters = true },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RoseGold,
-                            contentColor = Burgundy
-                        )
+                if (store.matches.isNotEmpty()) {
+                    DiscoverEndButton("Se dina matchningar", onClick = onShowMatches)
+                }
+
+                if (store.hasSkipped) {
+                    TextButton(
+                        onClick = { store.showSkippedAgain() },
+                        modifier = Modifier.heightIn(min = 48.dp)
                     ) {
-                        Text("Ändra filter")
-                    }
-                } else {
-                    Text(
-                        text = "Gillade för vänskap: ${
-                            likedGoals.count {
-                                it == RelationshipGoal.Friendship
-                            }
-                        }",
-                        color = DustyRose
-                    )
-
-                    Text(
-                        text = "Gillade för kärlek: ${
-                            likedGoals.count {
-                                it == RelationshipGoal.Love
-                            }
-                        }",
-                        color = DustyRose
-                    )
-
-                    Spacer(Modifier.height(16.dp))
-
-                    Button(
-                        onClick = {
-                            index = 0
-                            likedGoals.clear()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = RoseGold,
-                            contentColor = Burgundy
+                        Text(
+                            text = "Visa överhoppade igen",
+                            color = RoseGold,
+                            fontSize = 17.sp
                         )
-                    ) {
-                        Text("Börja om")
                     }
                 }
             }
@@ -629,8 +607,6 @@ fun DiscoverScreen(onBack: () -> Unit) {
                         minAge = draftMinAge.toInt()
                         maxAge = draftMaxAge.toInt()
                         selectedFilter = draftFilter
-                        index = 0
-                        likedGoals.clear()
                         showFilters = false
                     },
                     colors = ButtonDefaults.buttonColors(
@@ -747,6 +723,22 @@ fun DiscoverScreen(onBack: () -> Unit) {
                 }
             }
         )
+    }
+}
+
+// Knapp som visas när profilerna är slut
+@Composable
+private fun DiscoverEndButton(text: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = RoseGold,
+            contentColor = Burgundy
+        )
+    ) {
+        Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -77,8 +77,9 @@ fun App(
 
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
-    // Exempelsamtalen töms när användaren loggar ut
-    val chatStore = remember(signedInUser?.uid) { exampleChatStore() }
+    // Valen i Upptäck och samtalen töms när användaren loggar ut
+    val discoveryStore = remember(signedInUser?.uid) { DiscoveryStore() }
+    val chatStore = remember(signedInUser?.uid) { ChatStore() }
     var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
 
@@ -237,7 +238,12 @@ fun App(
                 }
                 AppScreen.Matches -> {
                     if (signedInUser?.emailVerified == true) {
-                        MatchesScreen(store = chatStore, onOpenChat = { openChat(it) })
+                        MatchesScreen(
+                            matches = discoveryStore.matches,
+                            store = chatStore,
+                            onOpenChat = { openChat(it) },
+                            onDiscover = { currentScreen = AppScreen.Discover }
+                        )
                     } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
 
@@ -258,7 +264,11 @@ fun App(
 
                 AppScreen.Discover -> {
                     if (signedInUser?.emailVerified == true) {
-                        DiscoverScreen(onBack = { currentScreen = AppScreen.Profile })
+                        DiscoverScreen(
+                            store = discoveryStore,
+                            onMatch = { chatStore.addExampleMessage(it) },
+                            onShowMatches = { currentScreen = AppScreen.Matches }
+                        )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                     }

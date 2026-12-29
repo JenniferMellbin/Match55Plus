@@ -75,7 +75,10 @@ class ChatStore {
             .map { it.key }
 }
 
-// Ett påhittat meddelande som visar hur Oläst ser ut
-internal fun exampleChatStore() = ChatStore().apply {
-    receive("Maria", "Hej! Jag älskar att dansa. Vilken musik tycker du om?")
+// Maria skriver först när hon blir en matchning, för att visa hur Oläst ser ut
+internal fun ChatStore.addExampleMessage(match: ExampleMatch) {
+    val name = match.profile.name
+    if (name == "Maria" && messagesWith(name).isEmpty()) {
+        receive(name, "Hej! Jag älskar att dansa. Vilken musik tycker du om?")
+    }
 }
