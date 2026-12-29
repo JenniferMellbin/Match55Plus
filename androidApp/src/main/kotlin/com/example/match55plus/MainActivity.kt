@@ -3,6 +3,7 @@ package com.example.match55plus
 import android.os.Bundle
 import android.content.Intent
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
@@ -39,6 +40,7 @@ class MainActivity : ComponentActivity() {
                 socialSignIn = socialSignIn::signIn,
                 profileDraftStore = profileDraftStore,
                 birthDateStore = birthDateStore,
+                backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 profilePhoto = { photo, editable, onChange, onBusy ->
                     AndroidProfilePhoto(photo, editable, onChange, onBusy)
                 }

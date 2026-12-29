@@ -51,6 +51,7 @@ enum class AppScreen {
     Profile,
     Discover,
     Matches,
+    Chat,
     Inbox
 }
 
@@ -68,6 +69,7 @@ fun App(
     socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
     profileDraftStore: ProfileDraftStore? = null,
     birthDateStore: BirthDateStore? = null,
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     var currentScreen by remember {
@@ -75,6 +77,18 @@ fun App(
     }
 
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
+
+    // Exempelsamtalen töms när användaren loggar ut
+    val chatStore = remember(signedInUser?.uid) { ChatStore() }
+    var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
+    var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
+
+    // Öppnar ett samtal och minns vilken flik man kom från
+    fun openChat(match: ExampleMatch) {
+        chatPreviousScreen = currentScreen
+        chatMatch = match
+        currentScreen = AppScreen.Chat
+    }
 
     // Kontot som har klarat ålderskontrollen
     var ageConfirmedFor by remember { mutableStateOf<String?>(null) }
@@ -141,13 +155,15 @@ fun App(
                     AppScreen.Profile,
                     AppScreen.Discover,
                     AppScreen.Matches,
+                    AppScreen.Chat,
                     AppScreen.Inbox
                 )
             }
 
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
-            val showNavigation = member != null && !needsAgeCheck
+            val showNavigation = member != null && !needsAgeCheck &&
+                    currentScreen != AppScreen.Chat
 
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
@@ -222,15 +238,33 @@ fun App(
                     )
                 }
                 AppScreen.Matches -> {
-                    if (signedInUser?.emailVerified == true) MatchesScreen()
+                    if (signedInUser?.emailVerified == true) MatchesScreen(onMessage = { openChat(it) })
                     else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                }
+
+                AppScreen.Chat -> {
+                    val match = chatMatch
+                    if (signedInUser?.emailVerified == true && match != null) {
+                        // Telefonens bakåtknapp går tillbaka till fliken man kom från
+                        backHandler(true) { currentScreen = chatPreviousScreen }
+                        ChatScreen(
+                            match = match,
+                            store = chatStore,
+                            onBack = { currentScreen = chatPreviousScreen }
+                        )
+                    } else {
+                        LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                    }
                 }
 
                 AppScreen.Inbox -> {
                     if (signedInUser?.emailVerified == true) {
-                        InboxScreen(onShowMatches = { currentScreen = AppScreen.Matches })
-                    }
-                    else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                        InboxScreen(
+                            store = chatStore,
+                            onOpenChat = { openChat(it) },
+                            onShowMatches = { currentScreen = AppScreen.Matches }
+                        )
+                    } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                 }
 
                 AppScreen.Discover -> {

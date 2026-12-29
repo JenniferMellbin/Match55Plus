@@ -33,7 +33,7 @@ import match55plus.shared.generated.resources.profile_maria
 import match55plus.shared.generated.resources.profile_anders
 import kotlin.math.abs
 
-private data class ExampleProfile(
+internal data class ExampleProfile(
     val name: String,
     val age: Int,
     val city: String,
@@ -47,7 +47,7 @@ private enum class DiscoveryFilter {
     ALL, LOVE, FRIENDSHIP
 }
 
-private val exampleProfiles = listOf(
+internal val exampleProfiles = listOf(
     ExampleProfile(
         "Eva", 59, "Malmö",
         "En promenad vid havet och en god kopp kaffe gör min dag. Jag träffar gärna någon att dela små och stora äventyr med.",

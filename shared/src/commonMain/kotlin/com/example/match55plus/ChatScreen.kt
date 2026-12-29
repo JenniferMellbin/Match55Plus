@@ -1,0 +1,172 @@
+package com.example.match55plus
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import org.jetbrains.compose.resources.painterResource
+
+// Samtalet med en matchning
+@Composable
+internal fun ChatScreen(match: ExampleMatch, store: ChatStore, onBack: () -> Unit) {
+    val profile = match.profile
+    val messages = store.messagesWith(profile.name)
+    val listState = rememberLazyListState()
+
+    var text by remember { mutableStateOf("") }
+    var showProfile by remember { mutableStateOf(false) }
+
+    // Rullar ner till det senaste meddelandet
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
+    }
+
+    Column(Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()) {
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("‹ Tillbaka", color = RoseGold, fontSize = 17.sp)
+            }
+
+            // Tryck på bilden eller namnet för att läsa presentationen
+            Row(
+                Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                    .clickable(role = Role.Button, onClickLabel = "Visa profil") {
+                        showProfile = true
+                    }
+                    .padding(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painterResource(profile.photos.first()),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.TopCenter,
+                    modifier = Modifier.size(52.dp).clip(CircleShape)
+                        .border(2.dp, RoseGold, CircleShape)
+                )
+                Column {
+                    Text(
+                        "${profile.name}, ${profile.age}",
+                        color = Cream, fontSize = 21.sp, fontFamily = FontFamily.Serif
+                    )
+                    Text("Visa profil ›", color = RoseGold, fontSize = 15.sp)
+                }
+            }
+        }
+        HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
+
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
+                Surface(
+                    color = Bordeaux,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        "${profile.name} är en exempelprofil. Meddelandet skickas inte till någon riktig person.",
+                        color = DustyRose, fontSize = 15.sp, lineHeight = 22.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
+            }
+            items(messages) { message -> MessageBubble(message) }
+        }
+
+        HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { if (it.length <= MAX_MESSAGE_LENGTH) text = it },
+                placeholder = { Text("Skriv ett meddelande", fontSize = 17.sp) },
+                textStyle = TextStyle(fontSize = 18.sp),
+                maxLines = 4,
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Cream,
+                    unfocusedTextColor = Cream,
+                    focusedPlaceholderColor = DustyRose,
+                    unfocusedPlaceholderColor = DustyRose,
+                    focusedBorderColor = RoseGold,
+                    unfocusedBorderColor = DustyRose.copy(alpha = 0.6f),
+                    cursorColor = RoseGold,
+                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f)
+                )
+            )
+            Button(
+                onClick = { if (store.send(profile.name, text)) text = "" },
+                modifier = Modifier.heightIn(min = 56.dp),
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = RoseGold,
+                    contentColor = Burgundy
+                )
+            ) {
+                Text("Skicka", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+
+    if (showProfile) {
+        MatchProfileDialog(match, onDismiss = { showProfile = false })
+    }
+}
+
+// Ett skickat meddelande med klockslag
+@Composable
+private fun MessageBubble(message: ChatMessage) {
+    Column(
+        Modifier.fillMaxWidth().padding(start = 48.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Surface(
+            color = RoseGold,
+            contentColor = Burgundy,
+            shape = RoundedCornerShape(20.dp, 20.dp, 5.dp, 20.dp)
+        ) {
+            Text(
+                message.text, fontSize = 18.sp, lineHeight = 26.sp,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            )
+        }
+        Text(message.timeLabel, color = DustyRose, fontSize = 14.sp)
+    }
+}

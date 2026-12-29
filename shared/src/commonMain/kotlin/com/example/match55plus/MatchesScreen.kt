@@ -23,33 +23,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
-import match55plus.shared.generated.resources.Res
-import match55plus.shared.generated.resources.profile_anders
-import match55plus.shared.generated.resources.profile_eva
-import match55plus.shared.generated.resources.profile_lars
-import match55plus.shared.generated.resources.profile_maria
 
-private data class ExampleMatch(
-    val name: String,
-    val age: Int,
-    val city: String,
-    val goal: RelationshipGoal,
-    val portrait: DrawableResource
-)
+internal data class ExampleMatch(val profile: ExampleProfile, val goal: RelationshipGoal)
+
+private fun exampleMatch(name: String, goal: RelationshipGoal) =
+    ExampleMatch(exampleProfiles.first { it.name == name }, goal)
 
 // Påhittade exempel tills riktiga matchningar finns
-private val exampleMatches = listOf(
-    ExampleMatch("Eva", 59, "Malmö", RelationshipGoal.Friendship, Res.drawable.profile_eva),
-    ExampleMatch("Lars", 64, "Lund", RelationshipGoal.Friendship, Res.drawable.profile_lars),
-    ExampleMatch("Maria", 62, "Trelleborg", RelationshipGoal.Love, Res.drawable.profile_maria),
-    ExampleMatch("Anders", 67, "Helsingborg", RelationshipGoal.Love, Res.drawable.profile_anders)
+internal val exampleMatches = listOf(
+    exampleMatch("Eva", RelationshipGoal.Friendship),
+    exampleMatch("Lars", RelationshipGoal.Friendship),
+    exampleMatch("Maria", RelationshipGoal.Love),
+    exampleMatch("Anders", RelationshipGoal.Love)
 )
 
 // Visar användarens matchningar
 @Composable
-fun MatchesScreen() {
+internal fun MatchesScreen(onMessage: (ExampleMatch) -> Unit) {
 
     // null betyder att alla matchningar visas
     var filter by remember { mutableStateOf<RelationshipGoal?>(null) }
@@ -88,14 +79,21 @@ fun MatchesScreen() {
             contentPadding = PaddingValues(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            items(visibleMatches, key = { it.name }) { match ->
+            items(visibleMatches, key = { it.profile.name }) { match ->
                 MatchCard(match, onClick = { selected = match })
             }
         }
     }
 
     selected?.let { match ->
-        MatchDialog(match, onDismiss = { selected = null })
+        MatchProfileDialog(
+            match,
+            onDismiss = { selected = null },
+            onMessage = {
+                selected = null
+                onMessage(match)
+            }
+        )
     }
 }
 
@@ -145,7 +143,7 @@ private fun MatchCard(match: ExampleMatch, onClick: () -> Unit) {
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Image(
-                painterResource(match.portrait),
+                painterResource(match.profile.photos.first()),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopCenter,
@@ -154,10 +152,10 @@ private fun MatchCard(match: ExampleMatch, onClick: () -> Unit) {
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    "${match.name}, ${match.age}",
+                    "${match.profile.name}, ${match.profile.age}",
                     color = Cream, fontSize = 22.sp, fontFamily = FontFamily.Serif
                 )
-                Text(match.city, color = DustyRose, fontSize = 16.sp)
+                Text(match.profile.city, color = DustyRose, fontSize = 16.sp)
                 GoalBadge(match.goal)
             }
             Text("›", color = RoseGold, fontSize = 32.sp)
@@ -190,40 +188,61 @@ private fun GoalBadge(goal: RelationshipGoal) {
     }
 }
 
-// Större bild och kort information om matchningen
+// Visar bild, presentation och intressen.
+// Knappen för meddelanden visas bara när onMessage finns.
 @Composable
-private fun MatchDialog(match: ExampleMatch, onDismiss: () -> Unit) {
+internal fun MatchProfileDialog(
+    match: ExampleMatch,
+    onDismiss: () -> Unit,
+    onMessage: (() -> Unit)? = null
+) {
+    val profile = match.profile
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Bordeaux,
         title = {
-            Text("${match.name}, ${match.age}", color = RoseGold, fontFamily = FontFamily.Serif)
+            Text("${profile.name}, ${profile.age}", color = RoseGold, fontFamily = FontFamily.Serif)
         },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Image(
-                    painterResource(match.portrait),
-                    contentDescription = "AI-porträtt av ${match.name}",
+                    painterResource(profile.photos.first()),
+                    contentDescription = "AI-porträtt av ${profile.name}",
                     contentScale = ContentScale.Crop,
                     alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxWidth().height(260.dp)
+                    modifier = Modifier.fillMaxWidth().height(220.dp)
                         .clip(RoundedCornerShape(16.dp))
                 )
-                Text(match.city, color = Cream, fontSize = 17.sp)
+                Text(profile.city, color = Cream, fontSize = 17.sp)
                 GoalBadge(match.goal)
-                Text(
-                    "Det här visar hur en matchning kan se ut. Ingen riktig matchning " +
-                            "har skapats och chatt är inte aktiverad ännu.",
-                    color = DustyRose, fontSize = 15.sp, lineHeight = 22.sp
-                )
+                Text("Om ${profile.name}", color = RoseGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(profile.about, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
+                Text("Intressen", color = RoseGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(profile.interests, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
+                Text("Exempelprofil, ingen riktig person.", color = DustyRose, fontSize = 15.sp)
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Stäng", color = RoseGold, fontSize = 16.sp)
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (onMessage != null) {
+                    Button(
+                        onClick = onMessage,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = RoseGold,
+                            contentColor = Burgundy
+                        )
+                    ) {
+                        Text("Skicka meddelande", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Stäng", color = RoseGold, fontSize = 17.sp)
+                }
             }
         }
     )
