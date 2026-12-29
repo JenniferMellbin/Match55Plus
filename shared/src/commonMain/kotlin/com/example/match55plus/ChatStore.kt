@@ -63,6 +63,12 @@ class ChatStore {
         unreadNames.remove(name)
     }
 
+    // Tar bort alla samtal
+    fun clear() {
+        conversations.clear()
+        unreadNames.clear()
+    }
+
     // Anropas när samtalet öppnas
     fun markAsRead(name: String) {
         unreadNames.remove(name)

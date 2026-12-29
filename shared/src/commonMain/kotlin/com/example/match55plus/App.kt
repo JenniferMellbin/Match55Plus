@@ -135,6 +135,14 @@ fun App(
         currentScreen = AppScreen.Matches
     }
 
+    // Tömmer allt som hör till exempelprofilerna och visar Upptäck från början
+    fun resetExamples() {
+        discoveryStore.restore(emptyList())
+        safetyStore.restore(emptyList())
+        chatStore.clear()
+        currentScreen = AppScreen.Discover
+    }
+
     // Kontot som har klarat ålderskontrollen
     var ageConfirmedFor by remember { mutableStateOf<String?>(null) }
 
@@ -378,7 +386,10 @@ fun App(
                             photoContent = profilePhoto,
                             onDiscover = { currentScreen = AppScreen.Discover },
                             onLogout = { logout() },
-                            safetyContent = { BlockedPeopleButton(safetyStore) }
+                            safetyContent = {
+                                BlockedPeopleButton(safetyStore)
+                                ResetExamplesButton(onReset = { resetExamples() })
+                            }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }

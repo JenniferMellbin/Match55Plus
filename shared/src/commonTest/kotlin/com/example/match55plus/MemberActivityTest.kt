@@ -26,6 +26,18 @@ class MemberActivityTest {
     }
 
     @Test
+    fun startingOverClearsEverything() {
+        val discovery = DiscoveryStore()
+        val chats = ChatStore()
+        discovery.choose(eva, RelationshipGoal.Both)
+        chats.send("Eva", "Hej!")
+        discovery.restore(emptyList())
+        chats.clear()
+        assertTrue(discovery.savedChoices().isEmpty())
+        assertTrue(chats.recentNames().isEmpty())
+    }
+
+    @Test
     fun blockedPeopleStayBlockedAfterRestart() {
         val before = SafetyStore()
         before.block(eva)
