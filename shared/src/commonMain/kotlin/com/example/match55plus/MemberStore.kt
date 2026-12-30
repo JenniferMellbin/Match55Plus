@@ -10,7 +10,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 // En matchning tillsammans med det senaste meddelandet
 internal data class Conversation(
@@ -41,13 +43,12 @@ internal fun ProfileDraft.publicProfile(userId: String, age: Int?, goal: Relatio
         goal = goal,
         gender = gender,
         county = profile.county,
-        photoId = photoIdOf(profile.photoBase64)
+        photoIds = profile.photos.map { photoIdOf(it) }
     )
 }
 
-// Ett kort nummer som blir ett annat när bilden byts
-internal fun photoIdOf(photo: String?): String =
-    if (photo.isNullOrEmpty()) "" else "${photo.length}-${photo.hashCode().toUInt()}"
+// En kort text som blir en annan när bilden byts
+internal fun photoIdOf(photo: String): String = "${photo.length}-${photo.hashCode().toUInt()}"
 
 // Visas i matchningar när den andra inte längre är medlem
 private fun formerMember(match: MemberMatch) = Person(
@@ -126,25 +127,30 @@ internal class MemberStore(private val service: MemberService?, private val user
         }
     }
 
-    // Hämtar den egna bilden, till exempel på en ny telefon
-    suspend fun loadOwnPhoto(): String? =
-        if (status.published?.photoId.isNullOrEmpty()) null else service?.loadPhoto(userId)
+    // Hämtar de egna bilderna, till exempel på en ny telefon
+    suspend fun loadOwnPhotos(): List<String> =
+        status.published?.photoIds.orEmpty().indices.mapNotNull { service?.loadPhoto(userId, it) }
 
-    // Visar, uppdaterar eller döljer den egna profilen
-    suspend fun publish(profile: Person, photo: String?, visible: Boolean) {
+    // Visar, uppdaterar eller döljer den egna profilen. Bara bilderna som har ändrats skickas.
+    suspend fun publish(profile: Person, photos: List<String>, visible: Boolean) {
         val service = checkNotNull(service)
         val before = status
         if (before.published == null) service.saveConsent(userId)
-        service.publish(userId, profile, visible, photo, photoChanged = before.published?.photoId != profile.photoId)
-        status = status.copy(published = profile, visible = visible)
+        val changedPhotos = (0 until MAX_PHOTOS).filter { slot ->
+            before.published?.photoIds?.getOrNull(slot) != profile.photoIds.getOrNull(slot)
+        }
+        val published = service.publish(
+            userId, profile.copy(thumb = before.published?.thumb.orEmpty()), visible, photos, changedPhotos
+        )
+        status = status.copy(published = published, visible = visible)
         if (before.visible != visible) reloadPeople()
     }
 
     // Ser till att andra ser det senaste efter att profilen har ändrats
-    suspend fun update(profile: Person?, photo: String?) {
-        val published = status.published
-        if (profile == null || published == null || profile == published) return
-        retrying { publish(profile, photo, status.visible) }
+    suspend fun update(profile: Person?, photos: List<String>) {
+        val published = status.published?.copy(thumb = "")
+        if (profile == null || published == null || profile.copy(thumb = "") == published) return
+        retrying { publish(profile, photos, status.visible) }
     }
 
     // Tar tillbaka samtycket. Profilen, matchningarna och samtalen försvinner, men kontot finns kvar.
@@ -187,6 +193,12 @@ internal class MemberStore(private val service: MemberService?, private val user
         } finally {
             loadingPeople = false
         }
+
+        // Efter ett fel görs ett nytt försök om en stund, eller direkt när användaren ber om det
+        if (peopleFailed) {
+            withTimeoutOrNull(30_000) { snapshotFlow { peopleFailed }.first { !it } }
+            peopleFailed = false
+        }
     }
 
     // Låter Upptäck försöka igen efter ett fel
@@ -198,17 +210,29 @@ internal class MemberStore(private val service: MemberService?, private val user
     suspend fun listen() = coroutineScope {
         if (service == null) return@coroutineScope
         if (!statusLoaded) launch { retrying { status = service.loadStatus(userId); statusLoaded = true } }
-        launch { retrying { service.blockedBy(userId).collect { blockedBy = it } } }
-        launch { retrying { service.matches(userId).conflate().collect { showMatches(it) } } }
+        launch {
+            retrying {
+                service.blockedBy(userId).collect {
+                    blockedBy = it
+                    loadMatchProfiles()
+                }
+            }
+        }
+        launch {
+            retrying {
+                service.matches(userId).conflate().collect { current ->
+                    matches = current.sortedByDescending { it.createdAt }
+                    loadMatchProfiles()
+                }
+            }
+        }
         Unit
     }
 
-    // Visar matchningarna och hämtar profiler som saknas
-    private suspend fun showMatches(current: List<MemberMatch>) {
-        matches = current
-        current.filter { it.memberId !in matchProfiles }.forEach {
-            matchProfiles[it.memberId] = loadedPeople.find { person -> person.id == it.memberId }
-                ?: service?.loadMember(it.memberId)
+    // Hämtar profilerna som saknas. Den som har blockerat dig går inte att hämta och ska inte visas.
+    private suspend fun loadMatchProfiles() {
+        matches.map { it.memberId }.filter { it !in matchProfiles && it !in blockedBy }.forEach { id ->
+            matchProfiles[id] = loadedPeople.find { it.id == id } ?: service?.loadMember(id)
         }
     }
 

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 
@@ -73,6 +74,8 @@ internal fun <T> SaveOnChange(
             // Det som just hämtades behöver inte sparas igen
             .drop(if (attempt == 0) 1 else 0)
             .collectLatest { value ->
+                // Flera snabba ändringar efter varandra sparas på en gång
+                delay(500)
                 try {
                     save(value)
                     onResult(true)

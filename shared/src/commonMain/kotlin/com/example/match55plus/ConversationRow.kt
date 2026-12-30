@@ -34,7 +34,8 @@ internal fun ConversationRow(
             PersonPhoto(
                 match.profile,
                 contentDescription = null,
-                modifier = Modifier.size(74.dp).clip(CircleShape)
+                modifier = Modifier.size(74.dp).clip(CircleShape),
+                small = true
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

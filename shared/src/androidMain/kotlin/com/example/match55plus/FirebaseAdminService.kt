@@ -29,7 +29,11 @@ class FirebaseAdminService : AdminService {
             mapOf("reason" to report.reason.label, "createdAt" to FieldValue.serverTimestamp())
         )
         it.delete(database.collection("members").document(report.aboutId))
-        it.delete(database.collection("memberPhotos").document(report.aboutId))
+        repeat(MAX_PHOTOS) { slot ->
+            it.delete(
+                database.collection("memberPhotos").document(report.aboutId).collection("photos").document("$slot")
+            )
+        }
     }
 
     override suspend fun liftSuspension(report: MemberReport) = handle(report, "closed") {

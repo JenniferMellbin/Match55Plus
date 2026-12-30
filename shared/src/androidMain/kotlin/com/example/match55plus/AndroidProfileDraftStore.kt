@@ -6,6 +6,7 @@ import android.util.Base64
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
@@ -33,7 +34,7 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
             introduction = json.getString("introduction"),
             interests = json.getString("interests"),
             goal = RelationshipGoal.valueOf(json.getString("goal")),
-            photoBase64 = json.optString("photoBase64").takeIf { it.isNotBlank() },
+            photos = readPhotos(json),
             pendingSync = json.optBoolean("pendingSync", false),
             // Äldre utkast saknar de här två
             gender = Gender.entries.find { it.name == json.optString("gender") },
@@ -41,7 +42,17 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
         )
     }
 
-    // Tar bort utkastet och bilden från telefonen
+    // Äldre utkast har bara en bild och den ligger i photoBase64
+    private fun readPhotos(json: JSONObject): List<String> {
+        val photos = json.optJSONArray("photos")
+        return if (photos != null) {
+            List(photos.length()) { photos.getString(it) }
+        } else {
+            listOfNotNull(json.optString("photoBase64").takeIf { it.isNotBlank() })
+        }
+    }
+
+    // Tar bort utkastet och bilderna från telefonen
     suspend fun delete(userId: String) = withContext(Dispatchers.IO) {
         fileFor(userId).delete()
     }
@@ -53,7 +64,7 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
         check(directory.isDirectory || directory.mkdirs())
         val json = JSONObject()
             .put("pendingSync", profile.pendingSync)
-            .put("photoBase64", profile.photoBase64)
+            .put("photos", JSONArray(profile.photos))
             .put("displayName", profile.displayName)
             .put("city", profile.city)
             .put("introduction", profile.introduction)

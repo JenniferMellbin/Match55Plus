@@ -31,7 +31,7 @@ internal class OwnProfile(
     var onlyOnPhone by mutableStateOf(false)
         private set
 
-    // Sant på en ny telefon när bilden inte gick att hämta. Då får profilen inte publiceras utan bild.
+    // Sant på en ny telefon när bilderna inte gick att hämta. Då får profilen inte publiceras utan dem.
     var photoMissing by mutableStateOf(false)
         private set
 
@@ -62,17 +62,17 @@ internal class OwnProfile(
         photoMissing = false
     }
 
-    // Hämtar tillbaka bilden som andra ser, till exempel på en ny telefon
-    suspend fun restorePhoto(loadPhoto: suspend () -> String?) {
-        if (loadFailed || saved.photoBase64 != null || saved.displayName.isBlank()) return
+    // Hämtar tillbaka bilderna som andra ser, till exempel på en ny telefon
+    suspend fun restorePhotos(loadPhotos: suspend () -> List<String>) {
+        if (loadFailed || saved.photos.isNotEmpty() || saved.displayName.isBlank()) return
         photoMissing = true
         try {
-            val photo = loadPhoto()
-            if (photo == null) photoMissing = false else save(saved.copy(photoBase64 = photo))
+            val photos = loadPhotos()
+            if (photos.isEmpty()) photoMissing = false else save(saved.copy(photos = photos))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // Bilden saknas tills nästa gång appen startar
+            // Bilderna saknas tills nästa gång appen startar
         }
     }
 }

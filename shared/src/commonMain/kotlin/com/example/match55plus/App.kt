@@ -78,7 +78,7 @@ fun App(
     memberService: MemberService? = null,
     adminService: AdminService? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
-    profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
+    photoPicker: PhotoPicker? = null,
     // Sidan som öppnas när en sparad inloggning gäller. Bara skärmbilderna för iPhone ändrar den.
     startScreen: AppScreen = AppScreen.Discover
 ) {
@@ -104,7 +104,7 @@ fun App(
     val ownProfile = remember(signedInUser?.uid) {
         OwnProfile(signedInUser?.uid.orEmpty(), profileDraftStore, birthDateStore)
     }
-    val memberPhotos = remember(signedInUser?.uid) { MemberPhotos(scope) { memberService?.loadPhoto(it) } }
+    val memberPhotos = remember(signedInUser?.uid) { MemberPhotos(scope) { id, slot -> memberService?.loadPhoto(id, slot) } }
     // Sparade val ska vara hämtade innan nya får sparas
     var activityLoaded by remember(signedInUser?.uid) {
         mutableStateOf(activityStore == null && memberChatStore == null)
@@ -198,10 +198,10 @@ fun App(
         if (exampleProfiles.none { it.id == person.id }) scope.launch { memberStore.unblock(person.id) }
     }
 
-    // Tömmer val, matchningar och samtal och visar Upptäck från början.
+    // Tömmer val, matchningar och samtal med exempelpersonerna och visar Upptäck från början.
     // Blockeringarna ligger kvar tills användaren själv avblockerar någon.
     fun resetExamples() {
-        discoveryStore.restore(emptyList())
+        discoveryStore.resetExamples()
         chatStore.clear()
         profilePage = ProfilePage.Home
         currentScreen = AppScreen.Discover
@@ -381,8 +381,8 @@ fun App(
                             launch { ownProfile.load() }
                             launch { memberStore.loadStatus() }
                         }
-                        if (!memberStore.status.published?.photoId.isNullOrEmpty()) {
-                            ownProfile.restorePhoto { memberStore.loadOwnPhoto() }
+                        if (!memberStore.status.published?.photoIds.isNullOrEmpty()) {
+                            ownProfile.restorePhotos { memberStore.loadOwnPhotos() }
                         }
                         activityLoaded = true
                     },
@@ -481,8 +481,10 @@ fun App(
                         var sendFailed by remember(person.id) { mutableStateOf(false) }
 
                         // Avslutar den andra matchningen stängs samtalet
-                        val stillMatched = conversations.any { it.id == person.id }
-                        LaunchedEffect(stillMatched) { if (!stillMatched) currentScreen = AppScreen.Matches }
+                        val conversation = conversations.find { it.id == person.id }
+                        LaunchedEffect(conversation == null) {
+                            if (conversation == null) currentScreen = AppScreen.Matches
+                        }
                         if (!person.isExample) LaunchedEffect(person.id) { memberStore.followChat(person.id) }
 
                         ChatScreen(
@@ -492,6 +494,7 @@ fun App(
                             } else {
                                 memberStore.messagesWith(person.id)
                             },
+                            unread = conversation?.status == ChatStatus.Unread || conversation?.isNew == true,
                             sendFailed = sendFailed,
                             onSend = { text ->
                                 when {
@@ -598,7 +601,7 @@ fun App(
                             loginProvider = authService?.socialProvider(),
                             onDeleteAccount = { password -> deleteAccount(user, password) },
                             backHandler = backHandler,
-                            photoContent = profilePhoto
+                            photoPicker = photoPicker
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -688,7 +691,7 @@ private fun KeepMembersUpdated(
     // Andra ska se det senaste när profilen, åldern eller det man söker har ändrats
     val profile = own.saved.publicProfile(userId, own.age, search.goal)
     LaunchedEffect(profile, own.photoMissing, members.status) {
-        if (!own.photoMissing) members.update(profile, own.saved.photoBase64)
+        if (!own.photoMissing) members.update(profile, own.saved.photos)
     }
 
     // Avslutar matchningar som användaren har tagit bort

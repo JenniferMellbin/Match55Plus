@@ -28,7 +28,7 @@ internal fun visibilitySummary(status: MemberStatus): String = when {
 internal fun VisibilityContent(
     members: MemberStore,
     profile: Person?,
-    photo: String?,
+    photos: List<String>,
     onEditProfile: () -> Unit,
     onBusy: (Boolean) -> Unit
 ) {
@@ -64,7 +64,7 @@ internal fun VisibilityContent(
             busy = busy,
             error = error,
             onEditProfile = onEditProfile,
-            onAccept = { change { members.publish(checkNotNull(profile), photo, visible = true) } }
+            onAccept = { change { members.publish(checkNotNull(profile), photos, visible = true) } }
         )
         return
     }
@@ -80,11 +80,11 @@ internal fun VisibilityContent(
     ProfileError(error)
     if (status.visible) {
         OutlineButton(if (busy) "Ändrar…" else "Dölj min profil") {
-            change { members.publish(status.published, photo, visible = false) }
+            change { members.publish(status.published, photos, visible = false) }
         }
     } else {
         GoldButton(if (busy) "Ändrar…" else "Visa min profil", enabled = !busy) {
-            change { members.publish(profile ?: status.published, photo, visible = true) }
+            change { members.publish(profile ?: status.published, photos, visible = true) }
         }
     }
     Spacer(Modifier.height(8.dp))
@@ -144,7 +144,7 @@ private fun FirstTimeVisible(
         "Det här ser andra",
         listOf(
             "Ditt namn, din ålder, ort och län",
-            "Din bild, presentation och dina intressen",
+            "Dina bilder, din presentation och dina intressen",
             "Om du är kvinna, man eller annat",
             "Om du söker kärlek, vänskap eller båda"
         )

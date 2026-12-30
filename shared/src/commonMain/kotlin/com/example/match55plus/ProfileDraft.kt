@@ -7,13 +7,17 @@ enum class RelationshipGoal(val label: String) {
     Both("Både kärlek och vänskap")
 }
 
+// Så många bilder får man ha i sin profil. Samma gräns finns i firestore.rules.
+const val MAX_PHOTOS = 3
+
 data class ProfileDraft(
     val displayName: String = "",
     val city: String = "",
     val introduction: String = "",
     val interests: String = "",
     val goal: RelationshipGoal? = null,
-    val photoBase64: String? = null,
+    // Högst tre bilder. Den första är profilbilden.
+    val photos: List<String> = emptyList(),
     val pendingSync: Boolean = false,
     val gender: Gender? = null,
     val county: String = ""
@@ -33,6 +37,7 @@ data class ProfileDraft(
         city.length > 80 -> "Orten får innehålla högst 80 tecken."
         introduction.length > 500 -> "Presentationen får innehålla högst 500 tecken."
         interests.length > 200 -> "Intressena får innehålla högst 200 tecken."
+        photos.size > MAX_PHOTOS -> "Du kan ha högst $MAX_PHOTOS bilder."
         goal == null -> "Välj om du söker kärlek, vänskap eller båda."
         else -> null
     }

@@ -47,7 +47,7 @@ internal fun ProfileScreen(
     loginProvider: SocialProvider? = null,
     onDeleteAccount: suspend (password: String) -> DeleteResult = { DeleteResult.NotFinished },
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
-    photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
+    photoPicker: PhotoPicker? = null
 ) {
     val scope = rememberCoroutineScope()
 
@@ -144,7 +144,8 @@ internal fun ProfileScreen(
                     AboutFields(
                         draft = draft,
                         enabled = !isSaving,
-                        photoContent = { photoContent(draft.photoBase64, !isSaving, { update(draft.copy(photoBase64 = it)) }, { photoBusy = it }) },
+                        photoPicker = photoPicker,
+                        onPhotoBusy = { photoBusy = it },
                         onChange = { update(it) }
                     )
                     ProfileError(error)
@@ -179,7 +180,7 @@ internal fun ProfileScreen(
                     VisibilityContent(
                         members = members,
                         profile = publicProfile,
-                        photo = savedDraft.photoBase64,
+                        photos = savedDraft.photos,
                         onEditProfile = { onPageChange(ProfilePage.About) },
                         onBusy = { isSaving = it }
                     )
@@ -279,7 +280,7 @@ private fun ProfileHome(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            ProfileAvatar(profile.photoBase64, onEdit = { onOpen(ProfilePage.About) })
+            ProfileAvatar(profile.photos.firstOrNull(), onEdit = { onOpen(ProfilePage.About) })
             Spacer(Modifier.height(8.dp))
             Text(
                 nameAndAge(profile.displayName.ifBlank { "Ditt namn" }, age),
@@ -290,7 +291,7 @@ private fun ProfileHome(
         }
         ProfileProgressCard(profile, onOpen = { onOpen(ProfilePage.About) })
         ProfileRow(
-            "Om mig", "Bild, namn, ort, presentation och intressen", profileIcon,
+            "Om mig", "Bilder, namn, ort, presentation och intressen", profileIcon,
             onClick = { onOpen(ProfilePage.About) }
         )
     }
@@ -319,8 +320,8 @@ private fun ProfileHome(
 
 // Rund profilbild med en penna som öppnar Om mig
 @Composable
-private fun ProfileAvatar(photoBase64: String?, onEdit: () -> Unit) {
-    val image = rememberProfileImage(photoBase64)
+private fun ProfileAvatar(photo: String?, onEdit: () -> Unit) {
+    val image = rememberProfileImage(photo)
     Box(Modifier.size(132.dp)) {
         Box(
             Modifier.matchParentSize().clip(CircleShape).background(Bordeaux)
@@ -348,10 +349,11 @@ private fun ProfileAvatar(photoBase64: String?, onEdit: () -> Unit) {
 private fun AboutFields(
     draft: ProfileDraft,
     enabled: Boolean,
-    photoContent: @Composable () -> Unit,
+    photoPicker: PhotoPicker?,
+    onPhotoBusy: (Boolean) -> Unit,
     onChange: (ProfileDraft) -> Unit
 ) {
-    photoContent()
+    PhotoFields(draft.photos, enabled, photoPicker, onPhotoBusy) { onChange(draft.copy(photos = it)) }
     ProfileField("Namn", draft.displayName, 50, enabled) { onChange(draft.copy(displayName = it)) }
     Text(
         "Använd gärna bara ditt förnamn. Din e-postadress visas inte.",
@@ -373,20 +375,24 @@ private fun AboutFields(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ProfilePreview(profile: ProfileDraft, age: Int?, goal: RelationshipGoal) {
-    val image = rememberProfileImage(profile.photoBase64)
     Surface(color = Bordeaux, shape = RoundedCornerShape(24.dp), modifier = Modifier.fillMaxWidth()) {
         Column {
-            Box(
-                Modifier.fillMaxWidth().aspectRatio(1f).background(Raspberry.copy(alpha = 0.35f)),
-                contentAlignment = Alignment.Center
-            ) {
+            PhotoPager(
+                profile.photos.size,
+                Modifier.fillMaxWidth().aspectRatio(1f).background(Raspberry.copy(alpha = 0.35f))
+            ) { index ->
+                val image = rememberProfileImage(profile.photos.getOrNull(index))
                 if (image != null) {
                     Image(
-                        image, "Din profilbild", Modifier.fillMaxSize(),
+                        image, "Din bild ${index + 1}", Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop, alignment = Alignment.TopCenter
                     )
                 } else {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
                         Icon(profileIcon, contentDescription = null, tint = DustyRose, modifier = Modifier.size(96.dp))
                         Text("Din bild visas här", color = DustyRose, fontSize = 16.sp)
                     }

@@ -98,6 +98,17 @@ class DiscoveryStoreTest {
     }
 
     @Test
+    fun resettingExamplesKeepsChoicesOfMembers() {
+        val store = DiscoveryStore()
+        store.choose(second, RelationshipGoal.Friendship)
+        store.choose(member("a"), RelationshipGoal.Love)
+        store.resetExamples()
+        assertTrue(store.matches.isEmpty())
+        assertFalse(store.hasChosen(second))
+        assertTrue(store.hasChosen(member("a")))
+    }
+
+    @Test
     fun oldestSkippedAreForgottenFirst() {
         val store = DiscoveryStore()
         store.choose(member("vald"), RelationshipGoal.Love)

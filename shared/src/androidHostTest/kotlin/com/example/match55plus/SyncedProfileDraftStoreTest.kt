@@ -5,7 +5,7 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.*
 
 class SyncedProfileDraftStoreTest {
-    private val draft = ProfileDraft("Eva", goal = RelationshipGoal.Both, photoBase64 = "photo")
+    private val draft = ProfileDraft("Eva", goal = RelationshipGoal.Both, photos = listOf("photo"))
 
     @Test fun failedUploadSurvivesRestartAndDoesNotGetReplaced(): Unit = runBlocking {
         val local = MemoryStore()
@@ -15,7 +15,7 @@ class SyncedProfileDraftStoreTest {
         assertTrue(local.values.getValue("a").pendingSync)
         val restored = SyncedProfileDraftStore(local, remote).loadResult("a")
         assertEquals("Eva", restored.draft?.displayName)
-        assertEquals("photo", restored.draft?.photoBase64)
+        assertEquals(listOf("photo"), restored.draft?.photos)
         assertEquals(ProfileSyncStatus.LocalOnly, restored.status)
     }
 
@@ -28,9 +28,9 @@ class SyncedProfileDraftStoreTest {
         assertEquals(ProfileSyncStatus.CloudSaved, store.saveResult("a", draft).status)
         assertFalse(local.values.getValue("a").pendingSync)
         val restored = SyncedProfileDraftStore(MemoryStore(), remote).loadResult("a")
-        assertEquals(draft.copy(photoBase64 = null), restored.draft)
-        assertEquals("photo", local.values.getValue("a").photoBase64)
-        assertNull(remote.values.getValue("a").photoBase64)
+        assertEquals(draft.copy(photos = emptyList()), restored.draft)
+        assertEquals(listOf("photo"), local.values.getValue("a").photos)
+        assertEquals(emptyList(), remote.values.getValue("a").photos)
         assertEquals(ProfileSyncStatus.CloudSaved, restored.status)
     }
 
@@ -55,11 +55,11 @@ class SyncedProfileDraftStoreTest {
     }
 
     @Test fun removedLocalImageIsNotRestoredFromCloud(): Unit = runBlocking {
-        val remote = MemoryStore().apply { values["a"] = draft.copy(photoBase64 = null) }
+        val remote = MemoryStore().apply { values["a"] = draft.copy(photos = emptyList()) }
         val local = MemoryStore().apply { values["a"] = draft }
         val store = SyncedProfileDraftStore(local, remote)
-        store.saveResult("a", draft.copy(photoBase64 = null))
-        assertNull(store.loadResult("a").draft?.photoBase64)
+        store.saveResult("a", draft.copy(photos = emptyList()))
+        assertEquals(emptyList(), store.loadResult("a").draft?.photos)
     }
 
     @Test fun cancellationPreservesPendingDraft(): Unit = runBlocking {
@@ -75,15 +75,15 @@ class SyncedProfileDraftStoreTest {
     @Test fun refreshingTextPreservesOnlyThisAccountsLocalImage(): Unit = runBlocking {
         val local = MemoryStore().apply { values["a"] = draft }
         val remote = MemoryStore().apply {
-            values["a"] = draft.copy(displayName = "New name", photoBase64 = null)
-            values["b"] = draft.copy(photoBase64 = null)
+            values["a"] = draft.copy(displayName = "New name", photos = emptyList())
+            values["b"] = draft.copy(photos = emptyList())
         }
         val store = SyncedProfileDraftStore(local, remote)
         val loaded = store.loadResult("a").draft
         assertEquals("New name", loaded?.displayName)
-        assertEquals("photo", loaded?.photoBase64)
+        assertEquals(listOf("photo"), loaded?.photos)
         assertEquals(loaded, local.values["a"])
-        assertNull(store.loadResult("b").draft?.photoBase64)
+        assertEquals(emptyList(), store.loadResult("b").draft?.photos)
     }
 
     private class MemoryStore : ProfileDraftStore {

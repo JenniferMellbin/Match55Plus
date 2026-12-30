@@ -35,7 +35,8 @@ class FirebaseMemberService : MemberService {
 
     // Var allt ligger i databasen
     private fun memberDoc(id: String) = database.collection("members").document(id)
-    private fun photoDoc(id: String) = database.collection("memberPhotos").document(id)
+    private fun photoDoc(id: String, slot: Int) =
+        database.collection("memberPhotos").document(id).collection("photos").document("$slot")
     private fun consentDoc(id: String) = database.collection("consents").document(id)
     private fun likesFrom(id: String) = database.collection("likes").document(id).collection("sent")
     private fun blocksFor(viewer: String) = database.collection("hidden").document(viewer).collection("from")
@@ -79,9 +80,10 @@ class FirebaseMemberService : MemberService {
         userId: String,
         profile: Person,
         visible: Boolean,
-        photo: String?,
-        photoChanged: Boolean
-    ) = firebaseCall(40_000) {
+        photos: List<String>,
+        changedPhotos: List<Int>
+    ): Person = firebaseCall(60_000) {
+        val thumb = if (0 in changedPhotos) photos.firstOrNull()?.let { createThumb(it) }.orEmpty() else profile.thumb
         val data = mapOf(
             "displayName" to profile.name,
             "age" to profile.age,
@@ -91,24 +93,32 @@ class FirebaseMemberService : MemberService {
             "introduction" to profile.about,
             "interests" to profile.interests,
             "goal" to profile.goal.name,
-            "photoId" to profile.photoId,
+            "photoIds" to profile.photoIds,
+            "thumb" to thumb,
             "visible" to visible,
             "updatedAt" to FieldValue.serverTimestamp()
         )
-        write {
-            it.set(memberDoc(userId), data)
-            if (photoChanged && photo == null) it.delete(photoDoc(userId))
-            if (photoChanged && photo != null) {
-                it.set(photoDoc(userId), mapOf("image" to photo, "updatedAt" to FieldValue.serverTimestamp()))
+        write { transaction ->
+            transaction.set(memberDoc(userId), data)
+            changedPhotos.forEach { slot ->
+                val photo = photos.getOrNull(slot)
+                if (photo == null) {
+                    transaction.delete(photoDoc(userId, slot))
+                } else {
+                    transaction.set(
+                        photoDoc(userId, slot), mapOf("image" to photo, "updatedAt" to FieldValue.serverTimestamp())
+                    )
+                }
             }
         }
+        profile.copy(thumb = thumb)
     }
 
     override suspend fun leave(userId: String) = firebaseCall(120_000) {
         // Profilen försvinner först, så att ingen ny kan se den
-        write {
-            it.delete(memberDoc(userId))
-            it.delete(photoDoc(userId))
+        write { transaction ->
+            transaction.delete(memberDoc(userId))
+            repeat(MAX_PHOTOS) { transaction.delete(photoDoc(userId, it)) }
         }
         val matches = database.collection("matches").whereArrayContains("members", userId)
         matches.get(Source.SERVER).await().documents.forEach { closeMatch(userId, it.reference) }
@@ -130,11 +140,11 @@ class FirebaseMemberService : MemberService {
 
     // Reglerna säger nej både när profilen är dold och när den inte finns
     override suspend fun loadMember(memberId: String): Person? = firebaseCall {
-        nullIfDenied { toPerson(memberDoc(memberId).get(Source.SERVER).await()) }
+        nullIfDenied { toPerson(memberDoc(memberId).get().await()) }
     }
 
-    override suspend fun loadPhoto(memberId: String): String? = firebaseCall(30_000) {
-        nullIfDenied { photoDoc(memberId).get().await().getString("image") }
+    override suspend fun loadPhoto(memberId: String, slot: Int): String? = firebaseCall(30_000) {
+        nullIfDenied { photoDoc(memberId, slot).get().await().getString("image") }
     }
 
     override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) = firebaseCall<Unit>(30_000) {
@@ -344,7 +354,8 @@ class FirebaseMemberService : MemberService {
             goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: return null,
             gender = Gender.entries.find { it.name == doc.getString("gender") } ?: return null,
             county = doc.getString("county").orEmpty(),
-            photoId = doc.getString("photoId").orEmpty()
+            photoIds = (doc.get("photoIds") as? List<*>).orEmpty().filterIsInstance<String>(),
+            thumb = doc.getString("thumb").orEmpty()
         )
     }
 }

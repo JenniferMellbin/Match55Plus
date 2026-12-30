@@ -4,8 +4,8 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
-  addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, limit, query,
-  serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch
+  addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, documentId, getDoc, getDocs, limit, orderBy,
+  query, serverTimestamp, setDoc, setLogLevel, startAfter, updateDoc, where, writeBatch
 } from 'firebase/firestore';
 
 setLogLevel('silent');
@@ -13,7 +13,7 @@ let env;
 const thisYear = new Date().getUTCFullYear();
 const profile = (changes = {}) => ({
   displayName: 'Anna', age: thisYear - 1960, gender: 'Woman', city: 'Malmö', county: 'Skåne',
-  introduction: 'Hej!', interests: 'Resor', goal: 'Both', photoId: '3-1', visible: true, updatedAt: serverTimestamp(), ...changes
+  introduction: 'Hej!', interests: 'Resor', goal: 'Both', photoIds: ['3-1'], thumb: 'abc', visible: true, updatedAt: serverTimestamp(), ...changes
 });
 const db = (uid, verified = true) => env.authenticatedContext(uid, { email_verified: verified }).firestore();
 const nobody = () => env.unauthenticatedContext().firestore();
@@ -30,7 +30,7 @@ const seedMember = (uid, changes = {}) => seed(async (store) => {
   await setDoc(doc(store, `birthDates/${uid}`), { year: 1960, month: 5, day: 12 });
   await setDoc(doc(store, `consents/${uid}`), { version: '1', sensitive: true, acceptedAt: new Date() });
   await setDoc(doc(store, `members/${uid}`), profile({ updatedAt: new Date(), ...changes }));
-  await setDoc(doc(store, `memberPhotos/${uid}`), { image: 'abc', updatedAt: new Date() });
+  await setDoc(doc(store, `memberPhotos/${uid}/photos/0`), { image: 'abc', updatedAt: new Date() });
 });
 const seedMatch = (a, b, changes = {}) => seed((store) => setDoc(doc(store, `matches/${pair(a, b)}`), {
   members: [a, b].sort(), goal: 'Love', createdAt: new Date(), lastAt: new Date(),
@@ -71,7 +71,7 @@ test('the public profile has to be true and complete', async () => {
   await assertSucceeds(setDoc(target, profile({ age: thisYear - 1961 })));
   for (const change of [{ age: thisYear - 1960 - 5 }, { age: thisYear - 1960 + 1 }, { age: '66' }, { displayName: '' },
     { displayName: 'x'.repeat(51) }, { gender: 'X' }, { goal: 'X' }, { introduction: 'x'.repeat(501) },
-    { visible: 'ja' }, { photoId: 'x'.repeat(41) }, { email: 'anna@example.com' }, { birthDate: '1960-05-12' }, { updatedAt: new Date(0) }]) {
+    { visible: 'ja' }, { thumb: 'x'.repeat(20001) }, { photoIds: 'x' }, { photoIds: ['x'.repeat(41)] }, { photoIds: ['1', '2', 3] }, { photoIds: ['1', '2', '3', '4'] }, { email: 'anna@example.com' }, { birthDate: '1960-05-12' }, { updatedAt: new Date(0) }]) {
     await assertFails(setDoc(target, profile(change)));
   }
   await assertFails(setDoc(doc(db('bo'), 'members/anna'), profile()));
@@ -86,6 +86,11 @@ test('only visible members can browse, and only visible profiles are found', asy
   assert.deepEqual(found.docs.map((it) => it.id).sort(), ['anna', 'bo']);
   await assertSucceeds(getDocs(query(collection(db('anna'), 'members'),
     where('visible', '==', true), where('gender', '==', 'Man'), limit(50))));
+  // Nästa sida i appen: samma fråga som börjar efter den sista på förra sidan
+  const next = await assertSucceeds(getDocs(query(collection(db('anna'), 'members'),
+    where('visible', '==', true), orderBy(documentId()), startAfter('anna'), limit(50))));
+  assert.deepEqual(next.docs.map((it) => it.id), ['bo']);
+  await assertFails(getDoc(doc(db('anna'), 'members/finnsinte')));
   await assertFails(browse(db('anna'), { visible: false }));
   await assertFails(browse(db('anna'), { limit: 51 }));
   await assertFails(getDocs(collection(db('anna'), 'members')));
@@ -97,16 +102,16 @@ test('only visible members can browse, and only visible profiles are found', asy
 test('a hidden profile can only be seen by its owner and matches', async () => {
   await seedMember('anna');
   await seedMember('bo', { visible: false });
-  for (const name of ['members', 'memberPhotos']) {
-    await assertFails(getDoc(doc(db('anna'), `${name}/bo`)));
-    await assertSucceeds(getDoc(doc(db('bo'), `${name}/bo`)));
-    await assertFails(getDoc(doc(nobody(), `${name}/anna`)));
-    await assertFails(getDoc(doc(db('dan'), `${name}/anna`)));
-    await assertSucceeds(getDoc(doc(db('bo'), `${name}/anna`)));
+  for (const path of [(uid) => `members/${uid}`, (uid) => `memberPhotos/${uid}/photos/0`]) {
+    await assertFails(getDoc(doc(db('anna'), path('bo'))));
+    await assertSucceeds(getDoc(doc(db('bo'), path('bo'))));
+    await assertFails(getDoc(doc(nobody(), path('anna'))));
+    await assertFails(getDoc(doc(db('dan'), path('anna'))));
+    await assertSucceeds(getDoc(doc(db('bo'), path('anna'))));
   }
   await seedMatch('anna', 'bo');
   await assertSucceeds(getDoc(doc(db('anna'), 'members/bo')));
-  await assertSucceeds(getDoc(doc(db('anna'), 'memberPhotos/bo')));
+  await assertSucceeds(getDoc(doc(db('anna'), 'memberPhotos/bo/photos/0')));
   await seedMatch('anna', 'bo', { closedBy: 'bo' });
   await assertFails(getDoc(doc(db('anna'), 'members/bo')));
 });
@@ -116,19 +121,22 @@ test('profile and photo can be published together, and only by the owner', async
     await setDoc(doc(store, 'consents/anna'), { version: '1', sensitive: true, acceptedAt: new Date() });
   });
   const photo = (changes = {}) => ({ image: 'x'.repeat(1000), updatedAt: serverTimestamp(), ...changes });
-  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna'), photo()));
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/0'), photo()));
   const store = db('anna');
   const batch = writeBatch(store);
   batch.set(doc(store, 'members/anna'), profile());
-  batch.set(doc(store, 'memberPhotos/anna'), photo());
+  batch.set(doc(store, 'memberPhotos/anna/photos/0'), photo());
   await assertSucceeds(batch.commit());
-  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna'), photo({ image: 'x'.repeat(400001) })));
-  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna'), photo({ image: '' })));
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/0'), photo({ image: 'x'.repeat(400001) })));
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/0'), photo({ image: '' })));
+  await assertSucceeds(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/2'), photo()));
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/3'), photo()));
+  await assertFails(getDocs(collection(db('anna'), 'memberPhotos/anna/photos')));
   await seedMember('bo');
-  await assertFails(setDoc(doc(db('bo'), 'memberPhotos/anna'), photo()));
-  await assertFails(deleteDoc(doc(db('bo'), 'memberPhotos/anna')));
+  await assertFails(setDoc(doc(db('bo'), 'memberPhotos/anna/photos/0'), photo()));
+  await assertFails(deleteDoc(doc(db('bo'), 'memberPhotos/anna/photos/0')));
   await assertFails(deleteDoc(doc(db('bo'), 'members/anna')));
-  await assertSucceeds(deleteDoc(doc(db('anna'), 'memberPhotos/anna')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'memberPhotos/anna/photos/0')));
   await assertSucceeds(deleteDoc(doc(db('anna'), 'members/anna')));
 });
 test('nobody can see who has chosen them', async () => {
@@ -262,7 +270,7 @@ test('a blocked person cannot see, choose or match the one who blocked', async (
   await assertFails(setDoc(doc(db('bo'), 'hidden/bo/from/anna'), { createdAt: serverTimestamp() }));
   await assertSucceeds(setDoc(doc(db('anna'), 'hidden/bo/from/anna'), { createdAt: serverTimestamp() }));
   await assertFails(getDoc(doc(db('bo'), 'members/anna')));
-  await assertFails(getDoc(doc(db('bo'), 'memberPhotos/anna')));
+  await assertFails(getDoc(doc(db('bo'), 'memberPhotos/anna/photos/0')));
   await assertFails(setDoc(doc(db('bo'), 'likes/bo/sent/anna'), like('Both')));
   await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/bo'), like('Love')));
   await seed((store) => setDoc(doc(store, 'likes/anna/sent/bo'), { goal: 'Love', createdAt: new Date() }));
@@ -314,7 +322,7 @@ test('an admin can close an account, and then it cannot do anything', async () =
   const batch = writeBatch(store);
   batch.set(doc(store, 'suspended/bo'), closing);
   batch.delete(doc(store, 'members/bo'));
-  batch.delete(doc(store, 'memberPhotos/bo'));
+  batch.delete(doc(store, 'memberPhotos/bo/photos/0'));
   await assertSucceeds(batch.commit());
   await assertSucceeds(setDoc(doc(store, 'suspended/bo'), closing));
   await assertSucceeds(getDoc(doc(db('bo'), 'suspended/bo')));
@@ -345,7 +353,7 @@ test('a member who leaves can remove everything of their own', async () => {
   const mine = db('anna');
   await assertSucceeds(updateDoc(doc(mine, 'matches/anna_bo'), { closedBy: 'anna' }));
   for (const path of ['matches/anna_bo/messages/m1', 'matches/anna_bo', 'likes/anna/sent/bo', 'hidden/cia/from/anna',
-    'memberPhotos/anna', 'members/anna', 'consents/anna', 'birthDates/anna']) {
+    'memberPhotos/anna/photos/0', 'members/anna', 'consents/anna', 'birthDates/anna']) {
     await assertSucceeds(deleteDoc(doc(mine, path)));
   }
 });

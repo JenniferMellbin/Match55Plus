@@ -15,8 +15,11 @@ data class Person(
     val gender: Gender,
     val county: String = "",
 
-    // Ändras när medlemmen byter bild. Tom text betyder att bild saknas.
-    val photoId: String = "",
+    // En kort text för varje bild. Den ändras när medlemmen byter bild.
+    val photoIds: List<String> = emptyList(),
+
+    // En mycket liten version av den första bilden, till listor
+    val thumb: String = "",
 
     // Finns bara hos exempelpersonerna
     val example: ExampleDetails? = null
@@ -24,7 +27,7 @@ data class Person(
     val isExample: Boolean get() = example != null
 
     // Så många bilder går det att bläddra mellan
-    val photoCount: Int get() = example?.photos?.size ?: 1
+    val photoCount: Int get() = example?.photos?.size ?: photoIds.size.coerceAtLeast(1)
 
     // Medlemmen har lämnat appen eller blivit avstängd. Då finns ingen ålder.
     val hasLeft: Boolean get() = age <= 0

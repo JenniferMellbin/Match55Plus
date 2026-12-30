@@ -48,8 +48,15 @@ interface MemberService {
     // Sparar att medlemmen har godkänt villkoren och att profilen visas för andra
     suspend fun saveConsent(userId: String)
 
-    // Visar, uppdaterar eller döljer den egna profilen. Bilden skickas bara när den har ändrats.
-    suspend fun publish(userId: String, profile: Person, visible: Boolean, photo: String?, photoChanged: Boolean)
+    // Visar, uppdaterar eller döljer den egna profilen. Svarar med profilen så som andra ser den.
+    // changedPhotos är platserna 0 till 2 där bilden är ny, bytt eller borttagen.
+    suspend fun publish(
+        userId: String,
+        profile: Person,
+        visible: Boolean,
+        photos: List<String>,
+        changedPhotos: List<Int>
+    ): Person
 
     // Tar bort profilen, valen, matchningarna, samtalen och samtycket. Kontot finns kvar.
     suspend fun leave(userId: String)
@@ -60,8 +67,8 @@ interface MemberService {
     // Hämtar en profil, eller null om den inte finns kvar
     suspend fun loadMember(memberId: String): Person?
 
-    // Hämtar en profilbild, eller null om den saknas
-    suspend fun loadPhoto(memberId: String): String?
+    // Hämtar bilden på plats 0, 1 eller 2, eller null om den saknas
+    suspend fun loadPhoto(memberId: String, slot: Int): String?
 
     // Sparar valet. Har den andra redan valt samma sak skapas matchningen.
     // goal är null när profilen hoppas över.

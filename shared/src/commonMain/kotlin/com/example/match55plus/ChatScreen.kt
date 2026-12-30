@@ -6,7 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 internal fun ChatScreen(
     match: Match,
     messages: List<ChatMessage>,
+    unread: Boolean,
     sendFailed: Boolean,
     onSend: (String) -> Boolean,
     onRead: () -> Unit,
@@ -41,16 +42,22 @@ internal fun ChatScreen(
     val profile = match.profile
     val listState = rememberLazyListState()
 
+    // Råd när den andra skriver om pengar, koder eller vill flytta samtalet
+    val warnings = remember(messages) { scamWarnings(messages) }
+
+    // Ett kortnummer eller personnummer som är på väg att skickas
+    var sensitiveNumber by remember { mutableStateOf<SensitiveNumber?>(null) }
+
     var text by remember { mutableStateOf("") }
     var showProfile by remember { mutableStateOf(false) }
     var showSafety by remember { mutableStateOf(false) }
 
     // Det som syns i ett öppet samtal räknas som läst
     val currentOnRead by rememberUpdatedState(onRead)
-    LaunchedEffect(profile.id, messages.size) { currentOnRead() }
+    LaunchedEffect(profile.id, unread) { if (unread) currentOnRead() }
 
     // Rullar ner till det senaste meddelandet
-    LaunchedEffect(messages.size) {
+    LaunchedEffect(messages.lastOrNull()) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size)
     }
 
@@ -78,7 +85,8 @@ internal fun ChatScreen(
                     profile,
                     contentDescription = null,
                     modifier = Modifier.size(52.dp).clip(CircleShape)
-                        .border(2.dp, RoseGold, CircleShape)
+                        .border(2.dp, RoseGold, CircleShape),
+                    small = true
                 )
                 Column {
                     Text(
@@ -127,7 +135,15 @@ internal fun ChatScreen(
                     )
                 }
             }
-            items(messages) { message -> MessageBubble(message, isExample = profile.isExample) }
+            itemsIndexed(messages) { index, message ->
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MessageBubble(message, isExample = profile.isExample)
+                    warnings[index]?.let { warning -> ScamWarningCard(warning, onAct = { showSafety = true }) }
+                }
+            }
+            if (messages.isEmpty() && !profile.hasLeft) {
+                item { FirstMessages(profile, onChoose = { text = it }) }
+            }
         }
 
         HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
@@ -169,7 +185,10 @@ internal fun ChatScreen(
                 )
             )
             Button(
-                onClick = { if (onSend(text)) text = "" },
+                onClick = {
+                    val number = sensitiveNumberIn(text)
+                    if (number != null) sensitiveNumber = number else if (onSend(text)) text = ""
+                },
                 modifier = Modifier.heightIn(min = 56.dp),
                 shape = RoundedCornerShape(18.dp),
                 contentPadding = PaddingValues(horizontal = 20.dp),
@@ -183,6 +202,16 @@ internal fun ChatScreen(
         }
     }
 
+    sensitiveNumber?.let { number ->
+        SensitiveNumberDialog(
+            number,
+            onSendAnyway = {
+                sensitiveNumber = null
+                if (onSend(text)) text = ""
+            },
+            onDismiss = { sensitiveNumber = null }
+        )
+    }
     if (showProfile) {
         MatchProfileDialog(match, onDismiss = { showProfile = false })
     }
@@ -197,9 +226,9 @@ internal fun ChatScreen(
     }
 }
 
-// Egna meddelanden visas till höger och den andras till vänster
+// Egna meddelanden visas till höger och andras till vänster. I en grupp visas även namnet.
 @Composable
-private fun MessageBubble(message: ChatMessage, isExample: Boolean) {
+internal fun MessageBubble(message: ChatMessage, isExample: Boolean = false, name: String? = null) {
     val fromMe = message.fromMe
     val status = when {
         message.pending -> "Skickas…"
@@ -215,6 +244,7 @@ private fun MessageBubble(message: ChatMessage, isExample: Boolean) {
         horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        if (name != null && !fromMe) Text(name, color = RoseGold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Surface(
             color = if (fromMe) RoseGold else Bordeaux,
             contentColor = if (fromMe) Burgundy else Cream,

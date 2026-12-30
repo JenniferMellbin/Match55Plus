@@ -33,7 +33,7 @@ internal fun ProfileDraft.missingSteps(): List<ProfileStep> = ProfileStep.entrie
     when (step) {
         ProfileStep.Name -> displayName.isBlank()
         ProfileStep.Gender -> gender == null
-        ProfileStep.Photo -> photoBase64.isNullOrBlank()
+        ProfileStep.Photo -> photos.isEmpty()
         ProfileStep.City -> city.isBlank() && county.isBlank()
         ProfileStep.Introduction -> introduction.isBlank()
         ProfileStep.Interests -> parseInterests(interests).isEmpty()

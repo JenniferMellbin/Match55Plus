@@ -1,8 +1,34 @@
-# Private profiles on Spark
+# Firebase in Match55plus
 
-The project remains on Firebase Spark. No billing upgrade is needed for this
-implementation. Firestore is used within the plan's quotas; profile photos
-remain in the app's private local draft storage and are never uploaded.
+The project remains on Firebase Spark. No billing upgrade is needed: there is no
+server code, no Cloud Storage and no push notifications. `firestore.rules` is
+what keeps members safe, so every change there needs a test in this directory.
+
+## What members share
+
+Nothing is shared until the member has said yes under Synlig för andra.
+
+| Path | Content | Who can read it |
+| --- | --- | --- |
+| `members/{uid}` | The public profile. Never email or birth date. | Members, when `visible` is true or they are matched |
+| `memberPhotos/{uid}` | The photo as base64, at most 400 000 characters | Same as the profile |
+| `consents/{uid}` | When and to which version of the terms the member said yes | The member |
+| `likes/{uid}/sent/{other}` | Who the member has chosen | Only the member who chose |
+| `matches/{uidA_uidB}` | The match, the latest message and when each has read it | The two members |
+| `matches/{id}/messages/{id}` | The messages | The two members |
+| `hidden/{viewer}/from/{blocker}` | Blocks | The two involved; the app never tells the viewer |
+| `reports/{id}` | Reports | Admins |
+| `suspended/{uid}` | Closed accounts | The member and admins |
+| `admins/{uid}` | Who is an admin. Added by hand in the console. | The admin |
+
+There is no server that compares choices. When a member chooses someone, the app
+tries to create the match and the rules only allow it if the other person has
+chosen the same thing. A denied attempt tells the app nothing more than "not yet".
+A blocked member can't open the blocker's profile, choose them or write to them.
+Lists can't be filtered per person in the rules, so the app hides blockers itself.
+
+`tools/anmalningar-till-mejl` contains the Google Apps Script that sends an email
+when a report comes in. It only reads the reason and the name.
 
 ## Production configuration
 
@@ -11,26 +37,24 @@ remain in the app's private local draft storage and are never uploaded.
 - Owner-only rules from `firestore.rules` were published on 2026-12-25.
 - Storage is not activated or included in `firebase.json` deployment targets.
   The unused `storage.rules` file denies all access as a defensive default.
-- `privateProfiles/{uid}` contains text and a server timestamp. `photoPath` is
-  always null for compatibility with the deployed schema. No image bytes or
-  download URLs are written to Firestore.
+- `privateProfiles/{uid}` contains the member's own draft: text and a server
+  timestamp. `photoPath` is always null for compatibility with the first schema.
 
 - `memberActivity/{uid}` contains the member's own Discover choices, blocked
   profiles and their search
   preferences (`goal`, `seeking`, `minAge`, `maxAge`). The profile copy of `goal`
   is updated when Om mig is saved. Its owner-only rule was published on 2026-12-29. Matches are
   calculated from the choices.
-- `memberChats/{uid}` contains the member's own example chats, at most the 100
-  latest messages in each. Its owner-only rule was published on 2026-12-29.
-  Real chats between two members need a different, shared structure.
+- `memberChats/{uid}` contains the member's own chats with the example people, at
+  most the 100 latest messages in each. Its rule was published on 2026-12-29.
 
 ## Deleting an account
 
-Radera konto confirms the member again, removes the documents in
-`privateProfiles`, `memberActivity`, `memberChats` and `birthDates` in one
-transaction, then the local draft and last the Authentication account. Add new
-collections to `FirebaseAccountDataStore` when the app starts to save more.
-The delete rule for `birthDates` has to be published for this to work.
+Radera konto confirms the member again and then removes, in this order: the
+blocks, everything under "What members share" (reports are kept), the documents
+in `privateProfiles`, `memberActivity`, `memberChats` and `birthDates`, the local
+draft and last the Authentication account. Add new collections to
+`FirebaseAccountDataStore` when the app starts to save more.
 
 ## Behavior
 
@@ -39,9 +63,9 @@ Firestore transaction. A successful cloud save confirms profile text only.
 Failures retain the local draft; save again to retry. Existing local drafts
 are uploaded only when the user presses Save.
 
-Refreshing cloud text preserves the local image for the same account. Another
-device receives text without an image. Removing or changing a local image
-does not change pictures on other devices. A missing cloud record preserves
+Refreshing cloud text preserves the local image for the same account. A new
+device gets the image from `memberPhotos` if the profile has been published,
+otherwise only the text. A missing cloud record preserves
 an existing local draft. If both cloud access and a local copy are unavailable,
 the UI shows a retry error instead of presenting a misleading empty profile.
 
@@ -55,7 +79,7 @@ From the repository root:
 
 ```
 ./gradlew :shared:testAndroidHostTest
-./firebase-tests/node_modules/.bin/firebase emulators:exec --project demo-match55plus --only firestore 'node --test firebase-tests/rules.test.mjs'
+./firebase-tests/node_modules/.bin/firebase emulators:exec --project demo-match55plus --only firestore 'node --test firebase-tests/*.test.mjs'
 ```
 
 Rules tests use an isolated demo project, never production. Coordinator tests

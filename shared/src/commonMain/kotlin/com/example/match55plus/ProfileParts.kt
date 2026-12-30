@@ -169,6 +169,6 @@ internal fun ProfileRow(
 // Gör om den sparade bilden till något som går att visa, eller null om det inte går
 @OptIn(ExperimentalEncodingApi::class)
 @Composable
-internal fun rememberProfileImage(photoBase64: String?): ImageBitmap? = remember(photoBase64) {
-    photoBase64?.let { runCatching { Base64.decode(it).decodeToImageBitmap() }.getOrNull() }
+internal fun rememberProfileImage(photo: String?): ImageBitmap? = remember(photo) {
+    photo?.let { runCatching { Base64.decode(it).decodeToImageBitmap() }.getOrNull() }
 }

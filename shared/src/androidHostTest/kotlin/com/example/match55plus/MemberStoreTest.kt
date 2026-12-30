@@ -53,32 +53,42 @@ class MemberStoreTest {
         assertNull(draft.publicProfile("anna", null, RelationshipGoal.Love))
         val shown = assertNotNull(draft.publicProfile("anna", 66, RelationshipGoal.Love))
         assertEquals("Anna, 66", shown.nameAndAge)
-        assertEquals("", shown.photoId)
+        assertEquals(emptyList(), shown.photoIds)
         assertFalse(photoIdOf("bild 1") == photoIdOf("bild 2"))
     }
 
     @Test
     fun consentIsSavedBeforeTheProfileIsShown() = runBlocking {
-        store.publish(anna, "bild", visible = true)
-        assertEquals(listOf("consent", "publish visible photo"), service.calls)
+        val withPhoto = anna.copy(photoIds = listOf("1"))
+        store.publish(withPhoto, listOf("bild"), visible = true)
+        assertEquals(listOf("consent", "publish visible [0]"), service.calls)
         assertTrue(store.status.visible)
 
         // Samma profil skickas inte igen, men en ändring gör det
-        store.update(anna, "bild")
+        store.update(withPhoto, listOf("bild"))
         assertEquals(2, service.calls.size)
-        store.update(anna.copy(city = "Lund"), "bild")
-        assertEquals("publish visible", service.calls.last())
+        store.update(withPhoto.copy(city = "Lund"), listOf("bild"))
+        assertEquals("publish visible []", service.calls.last())
+    }
+
+    @Test
+    fun onlyChangedPhotosAreSent() = runBlocking {
+        val photos = listOf("a", "b", "c")
+        store.publish(anna.copy(photoIds = photos), photos, visible = true)
+        store.update(anna.copy(photoIds = listOf("a", "c")), listOf("a", "c"))
+        assertEquals(listOf("consent", "publish visible [0, 1, 2]", "publish visible [1, 2]"), service.calls)
+        assertEquals("liten bild", store.status.published?.thumb)
     }
 
     @Test
     fun nothingIsPublishedWithoutConsent() = runBlocking {
-        store.update(anna, null)
+        store.update(anna, emptyList())
         assertTrue(service.calls.isEmpty())
     }
 
     @Test
     fun peopleAreOnlyLoadedForVisibleMembers() {
-        runBlocking { store.publish(anna, null, visible = true) }
+        runBlocking { store.publish(anna, emptyList(), visible = true) }
         whileListening({ store.keepPeopleLoaded { store.people.size < 5 } }) { store.people.size == 2 }
         assertEquals(listOf("bo", "cia"), store.people.map { it.id })
 
@@ -87,6 +97,17 @@ class MemberStoreTest {
         service.matches.value = listOf(match("bo"))
         whileListening { store.people.isEmpty() }
         assertEquals(listOf("Bo"), store.conversations.map { it.match.profile.name })
+    }
+
+    @Test
+    fun someoneWhoUnblocksYouComesBackWithTheRightProfile() {
+        service.blockers.value = setOf("bo")
+        service.matches.value = listOf(match("bo"))
+        whileListening { store.matchedIds == setOf("bo") }
+        assertTrue(store.conversations.isEmpty())
+        service.blockers.value = emptySet()
+        whileListening { store.conversations.isNotEmpty() }
+        assertEquals("Bo, 66", store.conversations.single().match.profile.nameAndAge)
     }
 
     @Test
@@ -133,7 +154,7 @@ class MemberStoreTest {
 
     @Test
     fun leavingHidesTheProfileAndRemovesMatches() {
-        runBlocking { store.publish(anna, null, visible = true) }
+        runBlocking { store.publish(anna, emptyList(), visible = true) }
         service.matches.value = listOf(match("bo"))
         whileListening { store.conversations.isNotEmpty() }
         runBlocking { store.leave() }
@@ -152,15 +173,16 @@ private class FakeMemberService(private val members: List<Person>) : MemberServi
     override suspend fun loadStatus(userId: String) = MemberStatus()
     override suspend fun saveConsent(userId: String) { calls += "consent" }
     override suspend fun publish(
-        userId: String, profile: Person, visible: Boolean, photo: String?, photoChanged: Boolean
-    ) {
-        calls += "publish" + (if (visible) " visible" else "") + (if (photoChanged) " photo" else "")
+        userId: String, profile: Person, visible: Boolean, photos: List<String>, changedPhotos: List<Int>
+    ): Person {
+        calls += "publish" + (if (visible) " visible " else " ") + changedPhotos
+        return profile.copy(thumb = "liten bild")
     }
     override suspend fun leave(userId: String) { calls += "leave" }
     override suspend fun loadMembers(after: String?) = MemberPage(members, last = null)
     override suspend fun loadMember(memberId: String) = members.find { it.id == memberId }
         ?: members.first().takeIf { memberId == "eva" }?.copy(id = "eva")
-    override suspend fun loadPhoto(memberId: String): String? = null
+    override suspend fun loadPhoto(memberId: String, slot: Int): String? = null
     override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) {
         calls += "choose $memberId $goal"
     }

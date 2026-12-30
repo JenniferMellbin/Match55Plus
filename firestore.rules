@@ -88,6 +88,9 @@ service cloud.firestore {
     function isMember() {
       return signedIn() && exists(/databases/$(database)/documents/members/$(me()));
     }
+    function isVisibleMember() {
+      return isMember() && get(/databases/$(database)/documents/members/$(me())).data.visible == true;
+    }
     // Admins are added by hand in the Firebase console.
     function isAdmin() {
       return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
@@ -115,9 +118,16 @@ service cloud.firestore {
       return age is int && age >= 55
         && (age == request.time.year() - year || age == request.time.year() - year - 1);
     }
+    // One short text for each photo, so that the app knows when a photo has changed.
+    function validPhotoIds(ids) {
+      return ids is list && ids.size() <= 3
+        && (ids.size() < 1 || (ids[0] is string && ids[0].size() <= 40))
+        && (ids.size() < 2 || (ids[1] is string && ids[1].size() <= 40))
+        && (ids.size() < 3 || (ids[2] is string && ids[2].size() <= 40));
+    }
     function validMember(uid) {
       let data = request.resource.data;
-      let fields = ['displayName', 'age', 'gender', 'city', 'county', 'introduction', 'interests', 'goal', 'photoId', 'visible', 'updatedAt'];
+      let fields = ['displayName', 'age', 'gender', 'city', 'county', 'introduction', 'interests', 'goal', 'photoIds', 'thumb', 'visible', 'updatedAt'];
       return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
         && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 50
         && data.gender in ['Woman', 'Man', 'Other']
@@ -126,7 +136,9 @@ service cloud.firestore {
         && data.introduction is string && data.introduction.size() <= 500
         && data.interests is string && data.interests.size() <= 200
         && data.goal in ['Love', 'Friendship', 'Both']
-        && data.photoId is string && data.photoId.size() <= 40
+        && validPhotoIds(data.photoIds)
+        // A tiny version of the first photo, for lists
+        && data.thumb is string && data.thumb.size() <= 20000
         && data.visible is bool
         && data.updatedAt == request.time
         && validAge(uid, data.age);
@@ -135,8 +147,7 @@ service cloud.firestore {
     match /members/{uid} {
       allow get: if (signedIn() && me() == uid) || canSee(uid) || isAdmin();
       // Members who hide their own profile can't browse others.
-      allow list: if isMember()
-        && get(/databases/$(database)/documents/members/$(me())).data.visible == true
+      allow list: if isVisibleMember()
         && resource.data.visible == true
         && request.query.limit <= 50;
       allow create, update: if signedIn() && me() == uid && validMember(uid)
@@ -144,10 +155,10 @@ service cloud.firestore {
         && !exists(/databases/$(database)/documents/suspended/$(uid));
       allow delete: if (signedIn() && me() == uid) || isAdmin();
     }
-    // The photo is separate, so that lists stay small. A resized JPEG as base64.
-    match /memberPhotos/{uid} {
+    // The photos are separate, so that lists stay small. Resized JPEGs as base64, at most three.
+    match /memberPhotos/{uid}/photos/{slot} {
       allow get: if (signedIn() && me() == uid) || canSee(uid) || isAdmin();
-      allow create, update: if signedIn() && me() == uid
+      allow create, update: if signedIn() && me() == uid && slot in ['0', '1', '2']
         && existsAfter(/databases/$(database)/documents/members/$(uid))
         && request.resource.data.keys().hasAll(['image', 'updatedAt'])
         && request.resource.data.keys().hasOnly(['image', 'updatedAt'])
@@ -266,6 +277,89 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['createdAt'])
         && request.resource.data.createdAt == request.time;
       allow delete: if owner(blocker);
+    }
+
+    // ---------------------------------------------------------------------
+    // Meetups, for example a walk or a coffee. Any visible member can join.
+    // ---------------------------------------------------------------------
+
+    function ownName() {
+      return get(/databases/$(database)/documents/members/$(me())).data.displayName;
+    }
+    function validNewMeetup() {
+      let data = request.resource.data;
+      let fields = ['owner', 'ownerName', 'title', 'kind', 'description', 'city', 'county', 'startsAt', 'maxPeople',
+        'participants', 'removed', 'cancelled', 'createdAt', 'lastAt', 'lastFrom', 'readAt'];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.owner == me() && data.ownerName == ownName()
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 80
+        && data.kind in ['Walk', 'Coffee', 'Food', 'Culture', 'Music', 'Nature', 'Games', 'Other']
+        && data.description is string && data.description.size() <= 500
+        && data.city is string && data.city.size() > 0 && data.city.size() <= 80
+        && data.county is string && data.county.size() <= 40
+        && data.startsAt is timestamp && data.startsAt > request.time
+        && data.startsAt < request.time + duration.value(366, 'd')
+        && data.maxPeople is int && data.maxPeople >= 2 && data.maxPeople <= 20
+        && data.participants == [me()] && data.removed == [] && data.cancelled == false
+        && data.createdAt == request.time && data.lastAt == request.time && data.lastFrom == null
+        && data.readAt.size() == 0;
+    }
+    function isJoining() {
+      return isVisibleMember() && changedKeys().hasOnly(['participants'])
+        && !(me() in resource.data.participants) && !(me() in resource.data.removed)
+        && request.resource.data.participants == resource.data.participants.concat([me()])
+        && request.resource.data.participants.size() <= resource.data.maxPeople
+        && resource.data.cancelled == false && resource.data.startsAt > request.time
+        && !hasBlocked(resource.data.owner, me());
+    }
+    function isLeaving() {
+      return changedKeys().hasOnly(['participants'])
+        && me() in resource.data.participants && resource.data.owner != me()
+        && request.resource.data.participants == resource.data.participants.removeAll([me()]);
+    }
+    // The owner can remove someone, who then can't join again.
+    function isRemovingSomeone() {
+      let removed = request.resource.data.removed;
+      return resource.data.owner == me() && changedKeys().hasOnly(['participants', 'removed'])
+        && removed.size() == resource.data.removed.size() + 1 && removed.size() <= 50
+        && removed.hasAll(resource.data.removed) && !(me() in removed)
+        && request.resource.data.participants == resource.data.participants.removeAll(removed);
+    }
+    function isCancelling() {
+      return resource.data.owner == me() && changedKeys().hasOnly(['cancelled'])
+        && request.resource.data.cancelled == true;
+    }
+    // Everyone who is going sees that there is a new message.
+    function isWritingInMeetup() {
+      return isMember() && me() in resource.data.participants && resource.data.cancelled == false
+        && changedKeys().hasOnly(['lastAt', 'lastFrom', 'readAt'])
+        && request.resource.data.lastFrom == me() && request.resource.data.lastAt == request.time
+        && onlyMyReadTime();
+    }
+    match /meetups/{meetupId} {
+      allow get: if signedIn() && (me() in resource.data.participants
+        || (isVisibleMember() && !hasBlocked(resource.data.owner, me())) || isAdmin());
+      allow list: if (signedIn() && me() in resource.data.participants)
+        || (isVisibleMember() && request.query.limit <= 50);
+      allow create: if isVisibleMember() && validNewMeetup();
+      allow update: if signedIn() && (isJoining() || isLeaving() || isRemovingSomeone() || isCancelling()
+        || isWritingInMeetup() || (me() in resource.data.participants && isReading()));
+      allow delete: if signedIn() && (resource.data.owner == me() || isAdmin());
+
+      match /messages/{messageId} {
+        function meetup() {
+          return get(/databases/$(database)/documents/meetups/$(meetupId)).data;
+        }
+        allow get, list: if signedIn() && me() in meetup().participants;
+        allow create: if isMember() && me() in meetup().participants && meetup().cancelled == false
+          && request.resource.data.keys().hasAll(['from', 'name', 'text', 'sentAt'])
+          && request.resource.data.keys().hasOnly(['from', 'name', 'text', 'sentAt'])
+          && request.resource.data.from == me() && request.resource.data.name == ownName()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.sentAt == request.time;
+        allow delete: if signedIn() && (resource.data.from == me() || meetup().owner == me() || isAdmin());
+      }
     }
 
     // Reports can be sent by members but only be read and handled by an admin.

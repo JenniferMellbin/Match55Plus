@@ -177,7 +177,8 @@ private fun NewMatch(match: Match, onClick: () -> Unit) {
                 match.profile,
                 contentDescription = null,
                 modifier = Modifier.size(88.dp).clip(CircleShape)
-                    .border(3.dp, RoseGold, CircleShape)
+                    .border(3.dp, RoseGold, CircleShape),
+                small = true
             )
             Surface(
                 shape = CircleShape,
@@ -254,12 +255,12 @@ internal fun MatchProfileDialog(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                PersonPhoto(
-                    profile,
-                    contentDescription = "Bild av ${profile.name}",
-                    modifier = Modifier.fillMaxWidth().height(260.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                )
+                PhotoPager(
+                    profile.photoCount,
+                    Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(16.dp))
+                ) { index ->
+                    PersonPhoto(profile, "Bild ${index + 1} av ${profile.name}", Modifier.fillMaxSize(), index)
+                }
                 if (profile.place.isNotEmpty()) Text(profile.place, color = Cream, fontSize = 17.sp)
                 GoalBadge(match.goal)
                 Text("Om ${profile.name}", color = RoseGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)

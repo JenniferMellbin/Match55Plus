@@ -88,6 +88,11 @@ internal class DiscoveryStore {
         return choices.filter { it.id !in forgotten }
     }
 
+    // Glömmer valen av exempelpersoner. Valen av riktiga medlemmar ligger kvar.
+    fun resetExamples() {
+        choices.removeAll { choice -> exampleProfiles.any { it.id == choice.id } }
+    }
+
     // Lägger tillbaka sparade val när användaren loggar in
     fun restore(saved: List<SavedChoice>) {
         choices.clear()

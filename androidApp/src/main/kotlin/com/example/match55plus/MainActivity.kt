@@ -60,9 +60,7 @@ class MainActivity : ComponentActivity() {
                 memberService = memberService,
                 adminService = FirebaseAdminService(),
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
-                profilePhoto = { photo, editable, onChange, onBusy ->
-                    AndroidProfilePhoto(photo, editable, onChange, onBusy)
-                }
+                photoPicker = { onBusy, onPicked -> rememberAndroidPhotoPicker(onBusy, onPicked) }
             )
         }
     }

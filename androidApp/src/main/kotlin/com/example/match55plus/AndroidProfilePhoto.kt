@@ -10,17 +10,11 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -31,68 +25,38 @@ import java.io.ByteArrayOutputStream
 private const val PHOTO_SIZE = 900f
 private const val MAX_PHOTO_LENGTH = 400_000
 
-// Visar profilbilden och låter användaren välja, byta eller ta bort den
+// Androids bildväljare. Den visar bara bilder och behöver inget tillstånd till hela fotobiblioteket.
 @Composable
-fun AndroidProfilePhoto(photo: String?, editable: Boolean, onChange: (String?) -> Unit, onBusy: (Boolean) -> Unit) {
+fun rememberAndroidPhotoPicker(onBusy: (Boolean) -> Unit, onPicked: (String?) -> Unit): () -> Unit {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val currentOnChange by rememberUpdatedState(onChange)
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val bitmap = remember(photo) {
-        photo?.let { encoded ->
-            runCatching {
-                val bytes = Base64.decode(encoded, Base64.NO_WRAP)
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-            }.getOrNull()
-        }
-    }
+
+    // Svaret kan komma efter att skärmen har ritats om, så här används alltid de senaste funktionerna
+    val currentOnBusy by rememberUpdatedState(onBusy)
+    val currentOnPicked by rememberUpdatedState(onPicked)
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
-            busy = true
-            onBusy(true)
-            error = null
+            currentOnBusy(true)
             scope.launch {
-                try {
-                    val encoded = withContext(Dispatchers.IO) { readProfilePhoto(context, uri) }
-                    currentOnChange(encoded)
+                val photo = try {
+                    withContext(Dispatchers.IO) { readProfilePhoto(context, uri) }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
-                    error = "Bilden kunde inte öppnas. Försök med en annan bild."
-                } finally {
-                    busy = false
-                    onBusy(false)
+                    null
                 }
+                currentOnBusy(false)
+                currentOnPicked(photo)
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (bitmap != null) {
-            Image(bitmap, "Din profilbild", Modifier.size(160.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-        } else {
-            Text(if (photo == null) "Ingen profilbild vald" else "Bilden kunde inte visas", color = DustyRose)
+    return {
+        try {
+            picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        } catch (_: Exception) {
+            currentOnPicked(null)
         }
-        if (editable) {
-            OutlinedButton(
-                enabled = !busy,
-                onClick = {
-                    error = null
-                    try {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    } catch (_: Exception) {
-                        error = "Bildväljaren kunde inte öppnas. Försök igen."
-                    }
-                }
-            ) { Text(if (busy) "Läser bild…" else if (photo == null) "Välj profilbild" else "Byt profilbild", color = RoseGold) }
-            if (photo != null) {
-                TextButton(enabled = !busy, onClick = { error = null; onChange(null) }) {
-                    Text("Ta bort bilden", color = RoseGold)
-                }
-            }
-            Text("Bilden sparas när du trycker på Spara. Andra ser den bara om din profil är synlig.", color = DustyRose)
-        }
-        error?.let { Text(it, color = Cream) }
     }
 }
 
