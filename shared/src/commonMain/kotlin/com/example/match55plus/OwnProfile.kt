@@ -18,6 +18,9 @@ internal class OwnProfile(
     var saved by mutableStateOf(ProfileDraft())
         private set
 
+    // Orten där man bor, eller null när den inte är vald
+    val home: Place? get() = findPlace(saved.city, saved.county)
+
     // Åldern räknas ut från födelsedatumet. Utan datum visas bara namnet.
     var age by mutableStateOf<Int?>(null)
         private set

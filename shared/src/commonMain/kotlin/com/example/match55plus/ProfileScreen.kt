@@ -40,6 +40,7 @@ internal fun ProfileScreen(
     onPageChange: (ProfilePage) -> Unit,
     search: SearchPreferences,
     onSearchChange: (SearchPreferences) -> Unit,
+    onHomeChange: (city: String, county: String) -> Unit,
     blocked: List<BlockedPerson>,
     onUnblock: (BlockedPerson) -> Unit,
     onReset: () -> Unit,
@@ -160,10 +161,10 @@ internal fun ProfileScreen(
 
                 ProfilePage.Search -> {
                     PageHeader("Vem jag söker", onBack = { goBack() })
-                    SearchFields(search, onSearchChange)
+                    SearchFields(search, onSearchChange, savedDraft, onHomeChange)
                     ProfileNote(
                         "Valen sparas direkt. Andra ser om du söker kärlek eller vänskap, " +
-                                "men inte vem du vill träffa, åldern eller länet du valt."
+                                "men inte vem du vill träffa, åldern eller avståndet du valt."
                     )
                 }
 
@@ -365,9 +366,10 @@ private fun AboutFields(
     )
     Text("Jag är", color = RoseGold, fontSize = 18.sp)
     ChoiceRow(Gender.entries, draft.gender, { it.label }, enabled) { onChange(draft.copy(gender = it)) }
-    ProfileField("Ort (valfritt)", draft.city, 80, enabled) { onChange(draft.copy(city = it)) }
-    Text("Län (valfritt)", color = RoseGold, fontSize = 18.sp)
-    CountyField(draft.county, emptyLabel = "Inget valt", enabled = enabled) { onChange(draft.copy(county = it)) }
+    Text("Var bor du?", color = RoseGold, fontSize = 18.sp)
+    PlaceField(draft.city, draft.county, enabled) { city, county ->
+        onChange(draft.copy(city = city, county = county))
+    }
     ProfileField("Presentation (valfritt)", draft.introduction, 500, enabled, multiline = true) {
         onChange(draft.copy(introduction = it))
     }

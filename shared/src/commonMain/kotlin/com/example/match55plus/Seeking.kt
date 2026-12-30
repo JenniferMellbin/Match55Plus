@@ -48,16 +48,29 @@ data class SearchPreferences(
     val minAge: Int = MINIMUM_AGE,
     val maxAge: Int = 85,
 
-    // Länet man söker i. Tom text betyder hela Sverige.
-    val county: String = ""
+    // Så långt bort får personen bo, i kilometer. Noll betyder hela Sverige.
+    val maxDistance: Int = 0
 ) {
 
-    // Avgör om en person passar in på det användaren söker
-    fun matches(person: Person): Boolean =
+    // Avgör om en person passar in på det användaren söker. home är orten där man själv bor.
+    internal fun matches(person: Person, home: Place? = null): Boolean =
         person.age in minAge..maxAge && seeking.includes(person.gender) &&
-                commonGoal(goal, person.goal) != null &&
-                (county.isEmpty() || county == person.county)
+                commonGoal(goal, person.goal) != null && isNear(person, home)
+
+    // Utan en egen ort går avståndet inte att räkna ut, och då visas hela Sverige
+    private fun isNear(person: Person, home: Place?): Boolean {
+        if (maxDistance == 0 || home == null) return true
+        val place = findPlace(person.city, person.county) ?: return false
+        return kilometersBetween(home, place) <= maxDistance
+    }
 }
+
+// Avstånden som går att välja, i kilometer
+internal val distances = listOf(20, 50, 100, 200)
+
+// Avståndet i mil, till exempel "5 mil"
+private fun distanceLabel(kilometers: Int): String =
+    if (kilometers == 0) "Hela Sverige" else "${kilometers / 10} mil"
 
 // Kort text för knapparna och menyn
 private fun shortLabel(goal: RelationshipGoal): String = when (goal) {
@@ -69,8 +82,8 @@ private fun shortLabel(goal: RelationshipGoal): String = when (goal) {
 // Sammanfattningen som visas i Min profil, till exempel "Kärlek, 60 till 75 år"
 internal fun searchSummary(search: SearchPreferences): String {
     val goal = if (search.goal == RelationshipGoal.Both) "Kärlek och vänskap" else shortLabel(search.goal)
-    val place = if (search.county.isEmpty()) "" else ", ${search.county}"
-    return "$goal, ${search.minAge} till ${search.maxAge} år$place"
+    val distance = if (search.maxDistance == 0) "hela Sverige" else "inom ${distanceLabel(search.maxDistance)}"
+    return "$goal, ${search.minAge} till ${search.maxAge} år, $distance"
 }
 
 // Knappar i rad där en är vald
@@ -113,10 +126,15 @@ internal fun <T> ChoiceRow(
     }
 }
 
-// Fälten för vad man söker, vem man vill träffa, ålder och län.
+// Fälten för vad man söker, vem man vill träffa, ålder, var man bor och hur långt bort andra får bo.
 // Används både i Min profil och i filtret.
 @Composable
-internal fun SearchFields(search: SearchPreferences, onChange: (SearchPreferences) -> Unit) {
+internal fun SearchFields(
+    search: SearchPreferences,
+    onChange: (SearchPreferences) -> Unit,
+    home: ProfileDraft,
+    onHomeChange: (city: String, county: String) -> Unit
+) {
 
     // Reglaget rör sig fritt och åldern sparas först när man släpper det
     var ages by remember { mutableStateOf(search.minAge.toFloat()..search.maxAge.toFloat()) }
@@ -165,7 +183,17 @@ internal fun SearchFields(search: SearchPreferences, onChange: (SearchPreference
                 inactiveTrackColor = DustyRose.copy(alpha = 0.4f)
             )
         )
-        Text("Var?", color = RoseGold, fontSize = 18.sp)
-        CountyField(search.county, emptyLabel = "Hela Sverige") { onChange(search.copy(county = it)) }
+        Text("Var bor du?", color = RoseGold, fontSize = 18.sp)
+        PlaceField(home.city, home.county, onChange = onHomeChange)
+        Spacer(Modifier.height(6.dp))
+        Text("Hur långt bort får andra bo?", color = RoseGold, fontSize = 18.sp)
+        ChoiceRow(distances, search.maxDistance, ::distanceLabel) { onChange(search.copy(maxDistance = it)) }
+        ChoiceRow(listOf(0), search.maxDistance, ::distanceLabel) { onChange(search.copy(maxDistance = it)) }
+        if (search.maxDistance != 0 && findPlace(home.city, home.county) == null) {
+            Text(
+                "Välj din ort ovanför, så kan vi räkna ut avståndet.",
+                color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp
+            )
+        }
     }
 }

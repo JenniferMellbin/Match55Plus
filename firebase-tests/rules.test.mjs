@@ -90,8 +90,8 @@ test('only the verified owner can read and change saved choices', async () => {
   await assertSucceeds(setDoc(own, activity({ seeking: 'Women' })));
   await assertFails(setDoc(own, activity({ seeking: 'Invalid' })));
   await assertSucceeds(setDoc(own, activity({ goal: 'Love', minAge: 60, maxAge: 75 })));
-  await assertSucceeds(setDoc(own, activity({ county: 'Skåne', blocked: ['Eva', { id: 'bo', name: 'Bo' }] })));
-  for (const change of [{ goal: 'Invalid' }, { minAge: 54 }, { maxAge: 101 }, { minAge: 80, maxAge: 70 }, { minAge: '60' }, { county: 5 }]) {
+  await assertSucceeds(setDoc(own, activity({ maxDistance: 50, blocked: ['Eva', { id: 'bo', name: 'Bo' }] })));
+  for (const change of [{ goal: 'Invalid' }, { minAge: 54 }, { maxAge: 101 }, { minAge: 80, maxAge: 70 }, { minAge: '60' }, { maxDistance: '50' }, { maxDistance: -1 }]) {
     await assertFails(setDoc(own, activity(change)));
   }
   for (const context of [env.authenticatedContext('bob', { email_verified: true }),

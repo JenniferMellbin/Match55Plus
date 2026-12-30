@@ -54,7 +54,7 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Ålder: ditt födelsedatum. Det visas aldrig för andra.\n" +
                     "Profil: namn, om du är kvinna, man eller annat, ort, län, presentation, intressen, bilder och " +
                     "om du söker kärlek eller vänskap.\n" +
-                    "Sökning: vem du vill träffa, ålder och län.\n" +
+                    "Sökning: vem du vill träffa, ålder och avstånd.\n" +
                     "Användning: dina val i Upptäck, matchningar, meddelanden, blockeringar och anmälningar.\n" +
                     "Samtycke: när du sa ja och till vilken version av villkoren.",
             "Varför och med vilket stöd" to

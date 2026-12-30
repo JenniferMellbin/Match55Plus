@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 // Stegen för en ny medlem
 internal enum class GuideStep(val title: String, val text: String) {
     You("Välkommen! Vem är du?", "Börja med ditt namn och gärna en bild. Ett förnamn räcker."),
-    Place("Var bor du?", "Då kan du hitta människor i närheten. Skriv bara orten, aldrig din adress."),
+    Place("Var bor du?", "Då kan du hitta människor i närheten. Vi frågar bara efter orten."),
     About("Berätta lite om dig", "Några rader gör det lättare för andra att börja ett samtal."),
     Search("Vem vill du träffa?", "Du kan ändra det här när du vill."),
     Visible("Ska andra se dig?", "Du bestämmer själv. Tills du säger ja syns du inte för någon.");
@@ -128,10 +128,8 @@ internal fun OnboardingScreen(
                     PhotoFields(draft.photos, !busy, photoPicker, { busy = it }) { update(draft.copy(photos = it)) }
                 }
                 GuideStep.Place -> {
-                    ProfileField("Ort (valfritt)", draft.city, 80, !busy) { update(draft.copy(city = it)) }
-                    Text("Län (valfritt)", color = RoseGold, fontSize = 18.sp)
-                    CountyField(draft.county, emptyLabel = "Inget valt", enabled = !busy) {
-                        update(draft.copy(county = it))
+                    PlaceField(draft.city, draft.county, !busy) { city, county ->
+                        update(draft.copy(city = city, county = county))
                     }
                 }
                 GuideStep.About -> {
@@ -141,7 +139,9 @@ internal fun OnboardingScreen(
                     Text("Intressen, välj upp till fem", color = RoseGold, fontSize = 18.sp)
                     InterestPicker(draft.interests, !busy) { update(draft.copy(interests = it)) }
                 }
-                GuideStep.Search -> SearchFields(search, onSearchChange)
+                GuideStep.Search -> SearchFields(search, onSearchChange, draft) { city, county ->
+                    update(draft.copy(city = city, county = county))
+                }
                 GuideStep.Visible -> {
                     VisibilityContent(
                         members = members,

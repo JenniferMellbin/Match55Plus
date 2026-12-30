@@ -59,15 +59,6 @@ class MemberActivityTest {
     }
 
     @Test
-    fun searchCanBeLimitedToOneCounty() {
-        val person = lars.copy(county = "Skåne")
-        assertTrue(SearchPreferences().matches(person))
-        assertTrue(SearchPreferences(county = "Skåne").matches(person))
-        assertFalse(SearchPreferences(county = "Dalarna").matches(person))
-        assertEquals(21, counties.size)
-    }
-
-    @Test
     fun otherIsOnlyShownToThoseWhoWantToMeetBoth() {
         assertFalse(Seeking.Women.includes(Gender.Other))
         assertFalse(Seeking.Men.includes(Gender.Other))

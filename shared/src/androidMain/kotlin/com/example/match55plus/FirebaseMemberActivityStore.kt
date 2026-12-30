@@ -42,7 +42,7 @@ class FirebaseMemberActivityStore : MemberActivityStore {
             seeking = Seeking.entries.find { it.name == doc.getString("seeking") } ?: standard.seeking,
             minAge = doc.getLong("minAge")?.toInt() ?: standard.minAge,
             maxAge = doc.getLong("maxAge")?.toInt() ?: standard.maxAge,
-            county = doc.getString("county").orEmpty()
+            maxDistance = doc.getLong("maxDistance")?.toInt() ?: standard.maxDistance
         )
         MemberActivity(choices, blocked, search)
     }
@@ -67,9 +67,13 @@ class FirebaseMemberActivityStore : MemberActivityStore {
             "goal" to activity.search.goal.name,
             "minAge" to activity.search.minAge,
             "maxAge" to activity.search.maxAge,
-            "county" to activity.search.county,
             "updatedAt" to FieldValue.serverTimestamp()
-        )
+        ) + if (activity.search.maxDistance == 0) {
+            // Hela Sverige är standard och behöver inte sparas
+            emptyMap()
+        } else {
+            mapOf("maxDistance" to activity.search.maxDistance)
+        }
         bounded { document(userId).set(data).await() }
     }
 
