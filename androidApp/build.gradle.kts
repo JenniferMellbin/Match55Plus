@@ -32,6 +32,10 @@ dependencies {
     // Firebase Authentication för användarkonton
     implementation("com.google.firebase:firebase-auth")
 
+    // Notiser: telefonen tittar själv efter nytt i Firestore
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("androidx.work:work-runtime:2.12.0")
+
     implementation(
         "androidx.credentials:credentials:1.3.0"
     )

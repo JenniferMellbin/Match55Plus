@@ -29,7 +29,7 @@ private const val MAX_SHOWN_MESSAGES = 200L
 private const val PREVIEW_LENGTH = 200
 
 // Allt som delas mellan medlemmar i Firestore. firestore.rules bestämmer vem som får göra vad.
-class FirebaseMemberService : MemberService {
+class FirebaseMemberService(private val meetups: FirebaseMeetupService = FirebaseMeetupService()) : MemberService {
 
     private val database get() = FirebaseFirestore.getInstance()
 
@@ -122,6 +122,7 @@ class FirebaseMemberService : MemberService {
         }
         val matches = database.collection("matches").whereArrayContains("members", userId)
         matches.get(Source.SERVER).await().documents.forEach { closeMatch(userId, it.reference) }
+        meetups.leaveAll(userId)
         deleteAll(likesFrom(userId))
         write { it.delete(consentDoc(userId)) }
     }

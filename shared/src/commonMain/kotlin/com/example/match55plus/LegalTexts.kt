@@ -52,10 +52,10 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
             "Det här sparar vi" to
                     "Konto: din e-postadress och hur du loggar in.\n" +
                     "Ålder: ditt födelsedatum. Det visas aldrig för andra.\n" +
-                    "Profil: namn, om du är kvinna, man eller annat, ort, län, presentation, intressen, bild och " +
+                    "Profil: namn, om du är kvinna, man eller annat, ort, län, presentation, intressen, bilder och " +
                     "om du söker kärlek eller vänskap.\n" +
                     "Sökning: vem du vill träffa, ålder och län.\n" +
-                    "Användning: dina val i Upptäck, matchningar, meddelanden, blockeringar och anmälningar.\n" +
+                    "Användning: dina val i Upptäck, matchningar, meddelanden, träffar, blockeringar och anmälningar.\n" +
                     "Samtycke: när du sa ja och till vilken version av villkoren.",
             "Varför och med vilket stöd" to
                     "Kontot, matchningarna och meddelandena behövs för att appen ska fungera (avtal). Din profil " +
@@ -67,7 +67,8 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "under Min profil, Synlig för andra.",
             "Vem som ser vad" to
                     "Andra medlemmar ser din profil när den är synlig. Bara du och din matchning ser era " +
-                    "meddelanden i appen. Den du väljer får veta det först när ni har valt varandra. En " +
+                    "meddelanden i appen. Ordnar du en träff ser andra medlemmar den, och alla som ska med ser vilka " +
+                    "som kommer och det som skrivs i gruppen. Den du väljer får veta det först när ni har valt varandra. En " +
                     "administratör läser anmälningar och kan då se den anmäldas profil. Den som driver appen har " +
                     "teknisk tillgång till databasen, men läser inte meddelanden om det inte krävs enligt lag " +
                     "eller för att utreda ett allvarligt fall.",
@@ -76,7 +77,7 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Authentication, som kan behandla uppgifter i USA. Loggar du in med Google, Facebook eller " +
                     "Apple gäller även deras villkor. Vi säljer inte dina uppgifter.",
             "Hur länge vi sparar" to
-                    "Tills du raderar kontot. Då tas profil, bild, val, matchningar, meddelanden och födelsedatum " +
+                    "Tills du raderar kontot. Då tas profil, bilder, val, matchningar, meddelanden, träffar och födelsedatum " +
                     "bort direkt. Anmälningar sparas i högst 12 månader.",
             "Dina rättigheter" to
                     "Du kan få veta vad vi har sparat, rätta det, få det raderat eller få ut en kopia. Skriv till " +

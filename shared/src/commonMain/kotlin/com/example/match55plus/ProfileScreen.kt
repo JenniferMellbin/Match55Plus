@@ -47,7 +47,9 @@ internal fun ProfileScreen(
     loginProvider: SocialProvider? = null,
     onDeleteAccount: suspend (password: String) -> DeleteResult = { DeleteResult.NotFinished },
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
-    photoPicker: PhotoPicker? = null
+    photoPicker: PhotoPicker? = null,
+    notices: Notices? = null,
+    onShowGuide: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
 
@@ -194,7 +196,9 @@ internal fun ProfileScreen(
                             onClick = { onPageChange(ProfilePage.Reports) }
                         )
                     }
+                    if (notices != null) NoticeRow(notices)
                     BlockedPeopleRow(blocked, onUnblock)
+                    ProfileRow("Hjälp att komma igång", "Gå igenom din profil steg för steg", onClick = onShowGuide)
                     ProfileRow("Trygghet", "Råd när du träffar nya människor") { showLegalText(LegalText.Safety) }
                     if (SHOW_EXAMPLE_PROFILES) ResetExamplesRow(onReset)
                     LegalLink("Användarvillkor") { showLegalText(LegalText.Terms) }
@@ -302,7 +306,7 @@ private fun ProfileHome(
         onClick = { onOpen(ProfilePage.Visibility) }
     )
     ProfileRow(
-        "Inställningar", "Trygghet, villkor och utloggning", settingsIcon,
+        "Inställningar", "Notiser, trygghet och utloggning", settingsIcon,
         onClick = { onOpen(ProfilePage.Settings) }
     )
 
@@ -429,7 +433,7 @@ private fun placeOf(profile: ProfileDraft): String =
 
 // Textfält med rubrik och räknare för antal tecken
 @Composable
-private fun ProfileField(
+internal fun ProfileField(
     label: String,
     value: String,
     limit: Int,

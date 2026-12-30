@@ -45,9 +45,6 @@ internal fun ChatScreen(
     // Råd när den andra skriver om pengar, koder eller vill flytta samtalet
     val warnings = remember(messages) { scamWarnings(messages) }
 
-    // Ett kortnummer eller personnummer som är på väg att skickas
-    var sensitiveNumber by remember { mutableStateOf<SensitiveNumber?>(null) }
-
     var text by remember { mutableStateOf("") }
     var showProfile by remember { mutableStateOf(false) }
     var showSafety by remember { mutableStateOf(false) }
@@ -159,59 +156,11 @@ internal fun ChatScreen(
                 "Det går inte att skriva till den här personen längre.",
                 color = DustyRose, fontSize = 16.sp, modifier = Modifier.padding(20.dp)
             )
-        } else Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { if (it.length <= MAX_MESSAGE_LENGTH) text = it },
-                placeholder = { Text("Skriv ett meddelande", fontSize = 17.sp) },
-                textStyle = TextStyle(fontSize = 18.sp),
-                maxLines = 4,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(18.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = Cream,
-                    unfocusedTextColor = Cream,
-                    focusedPlaceholderColor = DustyRose,
-                    unfocusedPlaceholderColor = DustyRose,
-                    focusedBorderColor = RoseGold,
-                    unfocusedBorderColor = DustyRose.copy(alpha = 0.6f),
-                    cursorColor = RoseGold,
-                    focusedContainerColor = Color.White.copy(alpha = 0.05f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.05f)
-                )
-            )
-            Button(
-                onClick = {
-                    val number = sensitiveNumberIn(text)
-                    if (number != null) sensitiveNumber = number else if (onSend(text)) text = ""
-                },
-                modifier = Modifier.heightIn(min = 56.dp),
-                shape = RoundedCornerShape(18.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = RoseGold,
-                    contentColor = Burgundy
-                )
-            ) {
-                Text("Skicka", fontSize = 17.sp, fontWeight = FontWeight.Bold)
-            }
+        } else {
+            MessageInput(text, onTextChange = { text = it }) { if (onSend(text)) text = "" }
         }
     }
 
-    sensitiveNumber?.let { number ->
-        SensitiveNumberDialog(
-            number,
-            onSendAnyway = {
-                sensitiveNumber = null
-                if (onSend(text)) text = ""
-            },
-            onDismiss = { sensitiveNumber = null }
-        )
-    }
     if (showProfile) {
         MatchProfileDialog(match, onDismiss = { showProfile = false })
     }
@@ -263,6 +212,65 @@ internal fun MessageBubble(message: ChatMessage, isExample: Boolean = false, nam
         Text(
             listOfNotNull(message.timeLabel(), status).joinToString(" · "),
             color = DustyRose, fontSize = 15.sp
+        )
+    }
+}
+
+// Skrivfältet och knappen Skicka. Stannar och frågar om texten ser ut som ett kortnummer eller personnummer.
+@Composable
+internal fun MessageInput(text: String, onTextChange: (String) -> Unit, onSend: () -> Unit) {
+    var sensitiveNumber by remember { mutableStateOf<SensitiveNumber?>(null) }
+
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { if (it.length <= MAX_MESSAGE_LENGTH) onTextChange(it) },
+            placeholder = { Text("Skriv ett meddelande", fontSize = 17.sp) },
+            textStyle = TextStyle(fontSize = 18.sp),
+            maxLines = 4,
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(18.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Cream,
+                unfocusedTextColor = Cream,
+                focusedPlaceholderColor = DustyRose,
+                unfocusedPlaceholderColor = DustyRose,
+                focusedBorderColor = RoseGold,
+                unfocusedBorderColor = DustyRose.copy(alpha = 0.6f),
+                cursorColor = RoseGold,
+                focusedContainerColor = Color.White.copy(alpha = 0.05f),
+                unfocusedContainerColor = Color.White.copy(alpha = 0.05f)
+            )
+        )
+        Button(
+            onClick = {
+                val number = sensitiveNumberIn(text)
+                if (number != null) sensitiveNumber = number else onSend()
+            },
+            modifier = Modifier.heightIn(min = 56.dp),
+            shape = RoundedCornerShape(18.dp),
+            contentPadding = PaddingValues(horizontal = 20.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = RoseGold,
+                contentColor = Burgundy
+            )
+        ) {
+            Text("Skicka", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+
+    sensitiveNumber?.let { number ->
+        SensitiveNumberDialog(
+            number,
+            onSendAnyway = {
+                sensitiveNumber = null
+                onSend()
+            },
+            onDismiss = { sensitiveNumber = null }
         )
     }
 }

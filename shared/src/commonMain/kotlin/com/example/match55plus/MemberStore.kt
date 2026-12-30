@@ -8,7 +8,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -108,6 +107,9 @@ internal class MemberStore(private val service: MemberService?, private val user
                 isNew = match.readAt == null
             )
         }
+
+    // Har personen blockerat dig? Appen döljer det utan att berätta varför.
+    fun isBlockedBy(memberId: String): Boolean = memberId in blockedBy
 
     val matchedIds: Set<String> get() = matches.map { it.memberId }.toSet()
 
@@ -302,21 +304,5 @@ internal class MemberStore(private val service: MemberService?, private val user
     // Skickar en anmälan. Kastar ett fel om den inte kom fram.
     suspend fun report(person: Person, reason: ReportReason, details: String) {
         checkNotNull(service).report(userId, person, reason, details.trim())
-    }
-
-    // Försöker igen när något går fel, med längre och längre väntan
-    private suspend fun retrying(block: suspend () -> Unit) {
-        var wait = 2_000L
-        while (true) {
-            try {
-                block()
-                return
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                delay(wait)
-                wait = (wait * 2).coerceAtMost(60_000)
-            }
-        }
     }
 }

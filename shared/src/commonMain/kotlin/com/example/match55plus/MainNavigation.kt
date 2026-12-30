@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -70,12 +71,29 @@ internal val matchesIcon = ImageVector.Builder(
     }
 }.build()
 
-// Den nedre menyn med appens tre flikar
+// Kalender, för Träffar
+private val meetupsIcon = ImageVector.Builder(
+    "Träffar", 24.dp, 24.dp, 24f, 24f
+).apply {
+    path(
+        fill = null,
+        stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.8f
+    ) {
+        moveTo(3.5f, 5f); lineTo(20.5f, 5f); lineTo(20.5f, 21f); lineTo(3.5f, 21f); close()
+        moveTo(3.5f, 10f); lineTo(20.5f, 10f)
+        moveTo(8f, 2.5f); lineTo(8f, 7f)
+        moveTo(16f, 2.5f); lineTo(16f, 7f)
+    }
+}.build()
+
+// Den nedre menyn med appens fyra flikar
 @Composable
 fun MainNavigation(
     selected: AppScreen,
     onSelect: (AppScreen) -> Unit,
-    unreadCount: Int = 0
+    unreadCount: Int = 0,
+    unreadMeetups: Int = 0
 ) {
     Column(
         modifier = Modifier.background(Burgundy)
@@ -96,6 +114,11 @@ fun MainNavigation(
                     discoverIcon
                 ),
                 Triple(
+                    AppScreen.Meetups,
+                    "Träffar",
+                    meetupsIcon
+                ),
+                Triple(
                     AppScreen.Profile,
                     "Min profil",
                     profileIcon
@@ -107,6 +130,9 @@ fun MainNavigation(
                 )
             )
 
+            // Med mycket stor text i telefonen skulle flikarnas namn inte få plats bredvid varandra
+            val labelSize = (14f * minOf(1f, 1.1f / LocalDensity.current.fontScale)).sp
+
             tabs.forEach { (screen, label, icon) ->
                 NavigationBarItem(
                     selected = selected == screen,
@@ -116,8 +142,12 @@ fun MainNavigation(
                         }
                     },
                     icon = {
-                        // Antalet olästa samtal visas bara på Matchningar
-                        val unread = if (screen == AppScreen.Matches) unreadCount else 0
+                        // Antalet olästa samtal visas på Matchningar och Träffar
+                        val unread = when (screen) {
+                            AppScreen.Matches -> unreadCount
+                            AppScreen.Meetups -> unreadMeetups
+                            else -> 0
+                        }
                         BadgedBox(
                             badge = {
                                 if (unread > 0) {
@@ -137,7 +167,7 @@ fun MainNavigation(
                     label = {
                         Text(
                             text = label,
-                            fontSize = 14.sp,
+                            fontSize = labelSize,
                             maxLines = 1,
                             softWrap = false
                         )

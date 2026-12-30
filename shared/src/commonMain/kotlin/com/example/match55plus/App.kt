@@ -52,6 +52,7 @@ enum class AppScreen {
     EmailLogin,
     Profile,
     Discover,
+    Meetups,
     Matches,
     Chat,
     Report
@@ -77,8 +78,13 @@ fun App(
     memberChatStore: MemberChatStore? = null,
     memberService: MemberService? = null,
     adminService: AdminService? = null,
+    meetupService: MeetupService? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     photoPicker: PhotoPicker? = null,
+    notices: Notices? = null,
+    // Sidan som en notis vill öppna. onPageOpened anropas när den är öppnad.
+    openPage: AppScreen? = null,
+    onPageOpened: () -> Unit = {},
     // Sidan som öppnas när en sparad inloggning gäller. Bara skärmbilderna för iPhone ändrar den.
     startScreen: AppScreen = AppScreen.Discover
 ) {
@@ -101,6 +107,12 @@ fun App(
     var newMatch by remember(signedInUser?.uid) { mutableStateOf<Match?>(null) }
     val safetyStore = remember(signedInUser?.uid) { SafetyStore() }
     val memberStore = remember(signedInUser?.uid) { MemberStore(memberService, signedInUser?.uid.orEmpty()) }
+    val meetupStore = remember(signedInUser?.uid) { MeetupStore(meetupService, signedInUser?.uid.orEmpty()) }
+    var meetupPage by remember(signedInUser?.uid) { mutableStateOf<MeetupPage>(MeetupPage.List) }
+
+    // Hjälpen för nya medlemmar visas tills namnet är ifyllt eller man hoppar över den
+    var showGuide by remember(signedInUser?.uid) { mutableStateOf(false) }
+
     val ownProfile = remember(signedInUser?.uid) {
         OwnProfile(signedInUser?.uid.orEmpty(), profileDraftStore, birthDateStore)
     }
@@ -189,7 +201,10 @@ fun App(
     // Blockerar en person. En medlem kan sedan varken se dig eller skriva till dig.
     fun block(profile: Person) {
         safetyStore.block(profile)
-        if (!profile.isExample) scope.launch { memberStore.block(profile.id) }
+        if (!profile.isExample) {
+            scope.launch { memberStore.block(profile.id) }
+            scope.launch { meetupStore.block(profile.id) }
+        }
     }
 
     // Ångrar blockeringen
@@ -227,11 +242,22 @@ fun App(
                 }
             )
 
+            LaunchedEffect(Unit) { meetupStore.listen() }
+
+            // Öppnar sidan som man tryckte på i en notis
+            LaunchedEffect(openPage) {
+                if (openPage != null) {
+                    meetupPage = MeetupPage.List
+                    currentScreen = openPage
+                    onPageOpened()
+                }
+            }
+
             // Firar nya matchningar, en i taget och bara en gång, när användaren är i Upptäck
             val celebrated = remember { mutableStateListOf<String>() }
             val unseen = conversations.firstOrNull { it.isNew && it.lastMessage == null && it.id !in celebrated }
-            LaunchedEffect(unseen?.id, currentScreen, newMatch, showAd) {
-                if (unseen != null && currentScreen == AppScreen.Discover && newMatch == null && !showAd) {
+            LaunchedEffect(unseen?.id, currentScreen, newMatch, showAd, showGuide) {
+                if (unseen != null && !showGuide && currentScreen == AppScreen.Discover && newMatch == null && !showAd) {
                     celebrated.add(unseen.id)
                     newMatch = unseen.match
                     scope.launch { memberStore.markAsRead(unseen.id) }
@@ -331,6 +357,7 @@ fun App(
                 it.emailVerified && currentScreen in listOf(
                     AppScreen.Profile,
                     AppScreen.Discover,
+                    AppScreen.Meetups,
                     AppScreen.Matches,
                     AppScreen.Chat,
                     AppScreen.Report
@@ -340,12 +367,13 @@ fun App(
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
             // Reklamen väntar tills en eventuell matchning har visats klart
-            val adVisible = showAd && newMatch == null && member != null &&
+            val adVisible = showAd && !showGuide && newMatch == null && member != null &&
                     !needsAgeCheck && activityLoaded && currentScreen == AppScreen.Discover
-            val showNavigation = member != null && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
+            val showNavigation = member != null && !showGuide && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
                     currentScreen != AppScreen.Chat &&
                     currentScreen != AppScreen.Report && newMatch == null && !adVisible &&
-                    (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home)
+                    (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home) &&
+                    (currentScreen != AppScreen.Meetups || meetupPage == MeetupPage.List)
 
             // Ett avstängt konto kan bara raderas eller loggas ut
             val showSuspended = member != null && !needsAgeCheck && activityLoaded && memberStore.status.suspended &&
@@ -384,6 +412,8 @@ fun App(
                         if (!memberStore.status.published?.photoIds.isNullOrEmpty()) {
                             ownProfile.restorePhotos { memberStore.loadOwnPhotos() }
                         }
+                        showGuide = profileDraftStore != null && !ownProfile.loadFailed &&
+                                ownProfile.saved.displayName.isBlank()
                         activityLoaded = true
                     },
                     onLogout = { logout() }
@@ -395,6 +425,18 @@ fun App(
                         currentScreen = AppScreen.Profile
                     },
                     onLogout = { logout() }
+                )
+            } else if (member != null && showGuide) {
+                OnboardingScreen(
+                    userId = member.uid,
+                    own = ownProfile,
+                    members = memberStore,
+                    search = search,
+                    onSearchChange = { search = it },
+                    photoPicker = photoPicker,
+                    notices = notices,
+                    backHandler = backHandler,
+                    onDone = { showGuide = false }
                 )
             } else when (currentScreen) {
 
@@ -457,6 +499,32 @@ fun App(
                         backHandler = backHandler
                     )
                 }
+                // Träffar som medlemmar ordnar
+                AppScreen.Meetups -> {
+                    if (signedInUser?.emailVerified == true) {
+                        backHandler(meetupPage == MeetupPage.List) { currentScreen = AppScreen.Discover }
+                        MeetupsScreen(
+                            store = meetupStore,
+                            status = memberStore.status,
+                            ownCity = ownProfile.saved.city,
+                            ownCounty = ownProfile.saved.county,
+                            page = meetupPage,
+                            onPageChange = { meetupPage = it },
+                            isHidden = { id ->
+                                memberStore.isBlockedBy(id) || safetyStore.blocked.any { it.id == id }
+                            },
+                            loadMember = { memberService?.loadMember(it) },
+                            onShowVisibility = {
+                                profilePage = ProfilePage.Visibility
+                                currentScreen = AppScreen.Profile
+                            },
+                            onBlock = { block(it) },
+                            onReport = { openReport(it) },
+                            backHandler = backHandler
+                        )
+                    } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                }
+
                 AppScreen.Matches -> {
                     if (signedInUser?.emailVerified == true) {
                         // Från flikarna går telefonens tillbakaknapp till Upptäck
@@ -601,7 +669,12 @@ fun App(
                             loginProvider = authService?.socialProvider(),
                             onDeleteAccount = { password -> deleteAccount(user, password) },
                             backHandler = backHandler,
-                            photoPicker = photoPicker
+                            photoPicker = photoPicker,
+                            notices = notices,
+                            onShowGuide = {
+                                profilePage = ProfilePage.Home
+                                showGuide = true
+                            }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -656,7 +729,8 @@ fun App(
                 MainNavigation(
                     selected = currentScreen,
                     onSelect = { currentScreen = it },
-                    unreadCount = conversations.count { it.status == ChatStatus.Unread || it.isNew }
+                    unreadCount = conversations.count { it.status == ChatStatus.Unread || it.isNew },
+                    unreadMeetups = meetupStore.unreadCount
                 )
             }
             }

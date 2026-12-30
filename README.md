@@ -1,31 +1,63 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+<p align="center">
+  <img src="shared/src/commonMain/composeResources/drawable/match55_logo.png" alt="Match55+ Kärlek, vänskap och gemenskap" width="320">
+</p>
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+# Match55plus
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+En svensk app för dig som har fyllt 55 och vill hitta kärlek, vänskap eller någon att göra saker med.
+Texten är stor, stegen är få och tryggheten kommer först.
 
-### Running the apps
+> Appen är under utveckling och är inte släppt än. Profilerna som är märkta som exempel är påhittade.
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+## Det här finns i appen
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+- **Upptäck:** titta på profiler och välj vänskap, kärlek eller båda
+- **Matchningar:** ni kan skriva till varandra först när båda har valt samma sak
+- **Träffar:** ordna eller följ med på en promenad, en fika eller något annat
+- **Min profil:** upp till tre bilder, intressen och en presentation
+- **Hjälp i början:** ett steg i taget för nya medlemmar
+- **Notiser:** säger till om något nytt, utan att visa namn
 
-### Running tests
+## Trygghet
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+- Din profil visas för andra först när du själv har sagt ja
+- Appen varnar för meddelanden om pengar, koder och misstänkta länkar
+- Du kan avmatcha, blockera och anmäla
+- Du kan radera ditt konto och dina uppgifter i appen
+- Reglerna i `firestore.rules` bestämmer vem som får läsa och ändra vad
 
-- Android tests: `./gradlew :shared:testAndroidHostTest`
-- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+## Tekniken
 
----
+| Del | Används till |
+| --- | --- |
+| Kotlin Multiplatform | samma kod för Android och iPhone |
+| Compose Multiplatform | alla skärmar |
+| Firebase Authentication | inloggning |
+| Cloud Firestore | profiler, matchningar och meddelanden |
+| WorkManager | notiser på Android |
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+Android är längst framme. På iPhone visas skärmarna, men inloggningen är inte kopplad än.
+
+## Så är projektet uppdelat
+
+- `shared/src/commonMain`: skärmar och logik som är gemensamma
+- `shared/src/androidMain`: kopplingen till Firebase på Android
+- `shared/src/iosMain`: starten på iPhone
+- `androidApp` och `iosApp`: själva apparna
+- `firebase-tests`: tester av säkerhetsreglerna
+- `tools`: hjälpmedel, till exempel mejl om anmälningar
+
+## Kör appen
+
+1. Öppna projektet i Android Studio.
+2. Välj `androidApp` och tryck på Run.
+
+Testerna körs med:
+
+```
+./gradlew :shared:testAndroidHostTest
+```
+
+## Om projektet
+
+Match55plus byggs av Jennifer Mellbin.
