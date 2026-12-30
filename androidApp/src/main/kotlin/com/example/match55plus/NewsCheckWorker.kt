@@ -87,9 +87,12 @@ class NewsCheckWorker(context: Context, parameters: WorkerParameters) : Coroutin
     // Hämtar det som har hänt sedan sist och visar högst en notis av varje sort
     private suspend fun check(userId: String, settings: NoticeSettings) {
         val since = settings.lastSeen
-        val matches = changedSince(since, "matches", "members", userId)
-        val meetups = changedSince(since, "meetups", "participants", userId)
-        val latest = (matches + meetups).mapNotNull { it.getTimestamp("lastAt") }.maxOrNull() ?: return
+        val matches = FirebaseFirestore.getInstance().collection("matches")
+            .whereArrayContains("members", userId)
+            .whereGreaterThan("lastAt", since)
+            .orderBy("lastAt")
+            .get(Source.SERVER).await().documents
+        val latest = matches.mapNotNull { it.getTimestamp("lastAt") }.maxOrNull() ?: return
         settings.lastSeen = latest
 
         // Har appen varit framme är allt redan sett
@@ -98,19 +101,9 @@ class NewsCheckWorker(context: Context, parameters: WorkerParameters) : Coroutin
         val news = matches.filter { it.getString("closedBy") == null && it.isNewFor(userId) }
         val written = news.count { it.getString("lastFrom") != null }
         val matched = news.size - written
-        if (matched > 0) show(1, if (matched == 1) "Du har en ny matchning" else "Du har $matched nya matchningar", AppScreen.Matches)
-        if (written > 0) show(2, "Du har nya meddelanden", AppScreen.Matches)
-        if (meetups.any { it.getString("lastFrom") != null && it.isNewFor(userId) }) {
-            show(3, "Någon har skrivit om en träff du ska på", AppScreen.Meetups)
-        }
+        if (matched > 0) show(1, if (matched == 1) "Du har en ny matchning" else "Du har $matched nya matchningar")
+        if (written > 0) show(2, "Du har nya meddelanden")
     }
-
-    private suspend fun changedSince(since: Timestamp, collection: String, members: String, userId: String) =
-        FirebaseFirestore.getInstance().collection(collection)
-            .whereArrayContains(members, userId)
-            .whereGreaterThan("lastAt", since)
-            .orderBy("lastAt")
-            .get(Source.SERVER).await().documents
 
     // Något som någon annan har gjort och som du inte har läst
     private fun DocumentSnapshot.isNewFor(userId: String): Boolean {
@@ -121,7 +114,7 @@ class NewsCheckWorker(context: Context, parameters: WorkerParameters) : Coroutin
 
     // Visar en notis utan namn, eftersom andra kan se skärmen. Tillståndet är redan kontrollerat i doWork.
     @SuppressLint("MissingPermission", "NotificationPermission")
-    private fun show(id: Int, text: String, page: AppScreen) {
+    private fun show(id: Int, text: String) {
         val context = applicationContext
         val manager = context.getSystemService(NotificationManager::class.java)
         val builder = if (Build.VERSION.SDK_INT >= 26) {
@@ -134,7 +127,7 @@ class NewsCheckWorker(context: Context, parameters: WorkerParameters) : Coroutin
             Notification.Builder(context)
         }
         val open = Intent(context, MainActivity::class.java)
-            .putExtra(EXTRA_PAGE, page.name)
+            .putExtra(EXTRA_PAGE, AppScreen.Matches.name)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = builder
             .setSmallIcon(R.drawable.ic_notice)

@@ -71,29 +71,12 @@ internal val matchesIcon = ImageVector.Builder(
     }
 }.build()
 
-// Kalender, för Träffar
-private val meetupsIcon = ImageVector.Builder(
-    "Träffar", 24.dp, 24.dp, 24f, 24f
-).apply {
-    path(
-        fill = null,
-        stroke = SolidColor(Color.Black),
-        strokeLineWidth = 1.8f
-    ) {
-        moveTo(3.5f, 5f); lineTo(20.5f, 5f); lineTo(20.5f, 21f); lineTo(3.5f, 21f); close()
-        moveTo(3.5f, 10f); lineTo(20.5f, 10f)
-        moveTo(8f, 2.5f); lineTo(8f, 7f)
-        moveTo(16f, 2.5f); lineTo(16f, 7f)
-    }
-}.build()
-
-// Den nedre menyn med appens fyra flikar
+// Den nedre menyn med appens tre flikar
 @Composable
 fun MainNavigation(
     selected: AppScreen,
     onSelect: (AppScreen) -> Unit,
-    unreadCount: Int = 0,
-    unreadMeetups: Int = 0
+    unreadCount: Int = 0
 ) {
     Column(
         modifier = Modifier.background(Burgundy)
@@ -112,11 +95,6 @@ fun MainNavigation(
                     AppScreen.Discover,
                     "Upptäck",
                     discoverIcon
-                ),
-                Triple(
-                    AppScreen.Meetups,
-                    "Träffar",
-                    meetupsIcon
                 ),
                 Triple(
                     AppScreen.Profile,
@@ -142,12 +120,8 @@ fun MainNavigation(
                         }
                     },
                     icon = {
-                        // Antalet olästa samtal visas på Matchningar och Träffar
-                        val unread = when (screen) {
-                            AppScreen.Matches -> unreadCount
-                            AppScreen.Meetups -> unreadMeetups
-                            else -> 0
-                        }
+                        // Antalet olästa samtal visas bara på Matchningar
+                        val unread = if (screen == AppScreen.Matches) unreadCount else 0
                         BadgedBox(
                             badge = {
                                 if (unread > 0) {

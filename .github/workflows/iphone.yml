@@ -85,7 +85,7 @@ jobs:
           xcrun simctl bootstatus "$PHONE" -b
           xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
           xcrun simctl install "$PHONE" "$APP"
-          for page in Welcome Discover Meetups Matches Profile; do
+          for page in Welcome Discover Matches Profile; do
             SIMCTL_CHILD_MATCH55_DEMO=$page xcrun simctl launch --terminate-running-process "$PHONE" "$BUNDLE"
             sleep 15
             xcrun simctl io "$PHONE" screenshot "shots/$page.png"

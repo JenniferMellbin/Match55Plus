@@ -15,23 +15,49 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Valet som användaren ska bekräfta
-private enum class SafetyChoice { Unmatch, Block }
+// Knapparna som alltid syns hos en matchning, så att man inte behöver leta i en meny
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MatchButtons(onUnmatch: () -> Unit, onSafety: () -> Unit, modifier: Modifier = Modifier) {
+    FlowRow(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+        SafetyTextButton("Avmatcha", onUnmatch)
+        SafetyTextButton("Blockera eller anmäl", onSafety)
+    }
+}
 
-// Rutan med Avmatcha, Blockera och Anmäl.
-// Avmatcha visas bara när onUnmatch finns, alltså när man har en matchning.
+// En enda fråga innan matchningen tas bort
+@Composable
+internal fun UnmatchDialog(name: String, onUnmatch: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmSafetyDialog(
+        title = "Vill du avmatcha $name?",
+        text = "Ni kan inte skriva till varandra längre och samtalet tas bort. Det går inte att ångra.",
+        confirmLabel = "Ja, avmatcha",
+        onConfirm = onUnmatch,
+        onDismiss = onDismiss
+    )
+}
+
+// Rutan med Blockera och Anmäl
 @Composable
 internal fun SafetyDialog(
     name: String,
     onBlock: () -> Unit,
     onReport: () -> Unit,
-    onDismiss: () -> Unit,
-    onUnmatch: (() -> Unit)? = null
+    onDismiss: () -> Unit
 ) {
-    var toConfirm by remember { mutableStateOf<SafetyChoice?>(null) }
+    var confirmBlock by remember { mutableStateOf(false) }
 
-    when (toConfirm) {
-        null -> AlertDialog(
+    if (confirmBlock) {
+        ConfirmSafetyDialog(
+            title = "Vill du blockera $name?",
+            text = "Ni ser inte varandra längre i appen. " +
+                    "Du kan ångra dig under Blockerade personer i Inställningar.",
+            confirmLabel = "Ja, blockera",
+            onConfirm = onBlock,
+            onDismiss = onDismiss
+        )
+    } else {
+        AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = Bordeaux,
             title = { Text(name, color = RoseGold, fontFamily = FontFamily.Serif) },
@@ -40,16 +66,10 @@ internal fun SafetyDialog(
                     Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (onUnmatch != null) {
-                        SafetyOption(
-                            "Avmatcha",
-                            "Matchningen och samtalet tas bort. $name får inte veta det."
-                        ) { toConfirm = SafetyChoice.Unmatch }
-                    }
                     SafetyOption(
                         "Blockera",
                         "Ni ser inte varandra längre. $name får inte veta det."
-                    ) { toConfirm = SafetyChoice.Block }
+                    ) { confirmBlock = true }
                     SafetyOption(
                         "Anmäl",
                         "Berätta för oss om något inte känns rätt.",
@@ -60,23 +80,6 @@ internal fun SafetyDialog(
             confirmButton = {
                 SafetyTextButton("Avbryt", onDismiss)
             }
-        )
-
-        SafetyChoice.Unmatch -> ConfirmSafetyDialog(
-            title = "Avmatcha $name?",
-            text = "Matchningen och hela samtalet tas bort. Det går inte att ångra.",
-            confirmLabel = "Avmatcha",
-            onConfirm = { onUnmatch?.invoke() },
-            onDismiss = onDismiss
-        )
-
-        SafetyChoice.Block -> ConfirmSafetyDialog(
-            title = "Blockera $name?",
-            text = "$name försvinner från Upptäck, matchningar och meddelanden. " +
-                    "Du kan ångra dig under Blockerade personer i Min profil.",
-            confirmLabel = "Blockera",
-            onConfirm = onBlock,
-            onDismiss = onDismiss
         )
     }
 }
@@ -115,8 +118,13 @@ private fun ConfirmSafetyDialog(
         containerColor = Bordeaux,
         title = { Text(title, color = RoseGold, fontFamily = FontFamily.Serif) },
         text = { Text(text, color = Cream, fontSize = 17.sp, lineHeight = 25.sp) },
-        confirmButton = { SafetyTextButton(confirmLabel, onConfirm) },
-        dismissButton = { SafetyTextButton("Avbryt", onDismiss) }
+        confirmButton = {
+            // Stora knappar under varandra är lättare att träffa rätt på
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                GoldButton(confirmLabel, onClick = onConfirm)
+                OutlineButton("Nej, gå tillbaka", onClick = onDismiss)
+            }
+        }
     )
 }
 

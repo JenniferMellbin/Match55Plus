@@ -43,9 +43,9 @@ class MainActivity : ComponentActivity() {
         openPage = pageFrom(intent)
     }
 
-    // Andra appar kan också starta appen, så bara de här två sidorna går att öppna
+    // Andra appar kan också starta appen, så bara Matchningar går att öppna
     private fun pageFrom(intent: Intent?): AppScreen? =
-        listOf(AppScreen.Matches, AppScreen.Meetups).find { it.name == intent?.getStringExtra(EXTRA_PAGE) }
+        AppScreen.Matches.takeIf { it.name == intent?.getStringExtra(EXTRA_PAGE) }
 
     // Skickar svaret från Facebook vidare till inloggningen
     @Deprecated("Facebook SDK activity result bridge")
@@ -73,8 +73,7 @@ class MainActivity : ComponentActivity() {
             local = localDrafts,
             remote = FirebaseProfileDraftStore()
         )
-        val meetupService = FirebaseMeetupService()
-        val memberService = FirebaseMemberService(meetupService)
+        val memberService = FirebaseMemberService()
         val activityStore = FirebaseMemberActivityStore()
         val accountDataStore = FirebaseAccountDataStore(localDrafts, activityStore, memberService)
         val birthDateStore = FirebaseBirthDateStore()
@@ -94,7 +93,6 @@ class MainActivity : ComponentActivity() {
                 memberChatStore = memberChatStore,
                 memberService = memberService,
                 adminService = FirebaseAdminService(),
-                meetupService = meetupService,
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 photoPicker = { onBusy, onPicked -> rememberAndroidPhotoPicker(onBusy, onPicked) },
                 notices = { rememberAndroidNotices() },

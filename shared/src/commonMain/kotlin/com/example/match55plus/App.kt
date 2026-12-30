@@ -52,7 +52,6 @@ enum class AppScreen {
     EmailLogin,
     Profile,
     Discover,
-    Meetups,
     Matches,
     Chat,
     Report
@@ -78,7 +77,6 @@ fun App(
     memberChatStore: MemberChatStore? = null,
     memberService: MemberService? = null,
     adminService: AdminService? = null,
-    meetupService: MeetupService? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     photoPicker: PhotoPicker? = null,
     notices: Notices? = null,
@@ -107,9 +105,6 @@ fun App(
     var newMatch by remember(signedInUser?.uid) { mutableStateOf<Match?>(null) }
     val safetyStore = remember(signedInUser?.uid) { SafetyStore() }
     val memberStore = remember(signedInUser?.uid) { MemberStore(memberService, signedInUser?.uid.orEmpty()) }
-    val meetupStore = remember(signedInUser?.uid) { MeetupStore(meetupService, signedInUser?.uid.orEmpty()) }
-    var meetupPage by remember(signedInUser?.uid) { mutableStateOf<MeetupPage>(MeetupPage.List) }
-
     // Hjälpen för nya medlemmar visas tills namnet är ifyllt eller man hoppar över den
     var showGuide by remember(signedInUser?.uid) { mutableStateOf(false) }
 
@@ -201,10 +196,7 @@ fun App(
     // Blockerar en person. En medlem kan sedan varken se dig eller skriva till dig.
     fun block(profile: Person) {
         safetyStore.block(profile)
-        if (!profile.isExample) {
-            scope.launch { memberStore.block(profile.id) }
-            scope.launch { meetupStore.block(profile.id) }
-        }
+        if (!profile.isExample) scope.launch { memberStore.block(profile.id) }
     }
 
     // Ångrar blockeringen
@@ -242,12 +234,9 @@ fun App(
                 }
             )
 
-            LaunchedEffect(Unit) { meetupStore.listen() }
-
             // Öppnar sidan som man tryckte på i en notis
             LaunchedEffect(openPage) {
                 if (openPage != null) {
-                    meetupPage = MeetupPage.List
                     currentScreen = openPage
                     onPageOpened()
                 }
@@ -357,7 +346,6 @@ fun App(
                 it.emailVerified && currentScreen in listOf(
                     AppScreen.Profile,
                     AppScreen.Discover,
-                    AppScreen.Meetups,
                     AppScreen.Matches,
                     AppScreen.Chat,
                     AppScreen.Report
@@ -372,8 +360,7 @@ fun App(
             val showNavigation = member != null && !showGuide && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
                     currentScreen != AppScreen.Chat &&
                     currentScreen != AppScreen.Report && newMatch == null && !adVisible &&
-                    (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home) &&
-                    (currentScreen != AppScreen.Meetups || meetupPage == MeetupPage.List)
+                    (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home)
 
             // Ett avstängt konto kan bara raderas eller loggas ut
             val showSuspended = member != null && !needsAgeCheck && activityLoaded && memberStore.status.suspended &&
@@ -499,32 +486,6 @@ fun App(
                         backHandler = backHandler
                     )
                 }
-                // Träffar som medlemmar ordnar
-                AppScreen.Meetups -> {
-                    if (signedInUser?.emailVerified == true) {
-                        backHandler(meetupPage == MeetupPage.List) { currentScreen = AppScreen.Discover }
-                        MeetupsScreen(
-                            store = meetupStore,
-                            status = memberStore.status,
-                            ownCity = ownProfile.saved.city,
-                            ownCounty = ownProfile.saved.county,
-                            page = meetupPage,
-                            onPageChange = { meetupPage = it },
-                            isHidden = { id ->
-                                memberStore.isBlockedBy(id) || safetyStore.blocked.any { it.id == id }
-                            },
-                            loadMember = { memberService?.loadMember(it) },
-                            onShowVisibility = {
-                                profilePage = ProfilePage.Visibility
-                                currentScreen = AppScreen.Profile
-                            },
-                            onBlock = { block(it) },
-                            onReport = { openReport(it) },
-                            backHandler = backHandler
-                        )
-                    } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
-                }
-
                 AppScreen.Matches -> {
                     if (signedInUser?.emailVerified == true) {
                         // Från flikarna går telefonens tillbakaknapp till Upptäck
@@ -729,8 +690,7 @@ fun App(
                 MainNavigation(
                     selected = currentScreen,
                     onSelect = { currentScreen = it },
-                    unreadCount = conversations.count { it.status == ChatStatus.Unread || it.isNew },
-                    unreadMeetups = meetupStore.unreadCount
+                    unreadCount = conversations.count { it.status == ChatStatus.Unread || it.isNew }
                 )
             }
             }

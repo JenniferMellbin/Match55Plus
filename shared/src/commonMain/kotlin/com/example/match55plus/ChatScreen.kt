@@ -1,6 +1,5 @@
 package com.example.match55plus
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +47,7 @@ internal fun ChatScreen(
     var text by remember { mutableStateOf("") }
     var showProfile by remember { mutableStateOf(false) }
     var showSafety by remember { mutableStateOf(false) }
+    var showUnmatch by remember { mutableStateOf(false) }
 
     // Det som syns i ett öppet samtal räknas som läst
     val currentOnRead by rememberUpdatedState(onRead)
@@ -94,18 +94,8 @@ internal fun ChatScreen(
                     Text("Visa profil ›", color = RoseGold, fontSize = 15.sp)
                 }
             }
-
-            // Avmatcha, blockera eller anmäl
-            OutlinedButton(
-                onClick = { showSafety = true },
-                modifier = Modifier.heightIn(min = 48.dp),
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.5.dp, RoseGold),
-                contentPadding = PaddingValues(horizontal = 14.dp)
-            ) {
-                Text("Mer", color = RoseGold, fontSize = 16.sp)
-            }
         }
+        MatchButtons(onUnmatch = { showUnmatch = true }, onSafety = { showSafety = true })
         HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
 
         LazyColumn(
@@ -124,7 +114,7 @@ internal fun ChatScreen(
                         if (profile.isExample) {
                             "${profile.name} är en exempelprofil. Meddelandet skickas inte till någon riktig person."
                         } else {
-                            "Skicka aldrig pengar till någon du inte har träffat. Tryck på Mer om något inte känns rätt."
+                            "Skicka aldrig pengar till någon du inte har träffat. Blockera eller anmäl om något inte känns rätt."
                         },
                         color = DustyRose, fontSize = 15.sp, lineHeight = 22.sp,
                         textAlign = TextAlign.Center,
@@ -164,10 +154,12 @@ internal fun ChatScreen(
     if (showProfile) {
         MatchProfileDialog(match, onDismiss = { showProfile = false })
     }
+    if (showUnmatch) {
+        UnmatchDialog(profile.name, onUnmatch = onUnmatch, onDismiss = { showUnmatch = false })
+    }
     if (showSafety) {
         SafetyDialog(
             name = profile.name,
-            onUnmatch = onUnmatch,
             onBlock = onBlock,
             onReport = onReport,
             onDismiss = { showSafety = false }
@@ -175,9 +167,9 @@ internal fun ChatScreen(
     }
 }
 
-// Egna meddelanden visas till höger och andras till vänster. I en grupp visas även namnet.
+// Egna meddelanden visas till höger och den andras till vänster
 @Composable
-internal fun MessageBubble(message: ChatMessage, isExample: Boolean = false, name: String? = null) {
+private fun MessageBubble(message: ChatMessage, isExample: Boolean) {
     val fromMe = message.fromMe
     val status = when {
         message.pending -> "Skickas…"
@@ -193,7 +185,6 @@ internal fun MessageBubble(message: ChatMessage, isExample: Boolean = false, nam
         horizontalAlignment = if (fromMe) Alignment.End else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (name != null && !fromMe) Text(name, color = RoseGold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
         Surface(
             color = if (fromMe) RoseGold else Bordeaux,
             contentColor = if (fromMe) Burgundy else Cream,
@@ -218,7 +209,7 @@ internal fun MessageBubble(message: ChatMessage, isExample: Boolean = false, nam
 
 // Skrivfältet och knappen Skicka. Stannar och frågar om texten ser ut som ett kortnummer eller personnummer.
 @Composable
-internal fun MessageInput(text: String, onTextChange: (String) -> Unit, onSend: () -> Unit) {
+private fun MessageInput(text: String, onTextChange: (String) -> Unit, onSend: () -> Unit) {
     var sensitiveNumber by remember { mutableStateOf<SensitiveNumber?>(null) }
 
     Row(

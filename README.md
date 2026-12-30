@@ -13,7 +13,6 @@ Texten är stor, stegen är få och tryggheten kommer först.
 
 - **Upptäck:** titta på profiler och välj vänskap, kärlek eller båda
 - **Matchningar:** ni kan skriva till varandra först när båda har valt samma sak
-- **Träffar:** ordna eller följ med på en promenad, en fika eller något annat
 - **Min profil:** upp till tre bilder, intressen och en presentation
 - **Hjälp i början:** ett steg i taget för nya medlemmar
 - **Notiser:** säger till om något nytt, utan att visa namn
