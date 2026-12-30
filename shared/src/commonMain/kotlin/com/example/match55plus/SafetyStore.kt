@@ -3,7 +3,7 @@ package com.example.match55plus
 import androidx.compose.runtime.mutableStateListOf
 
 // Orsakerna man kan välja när man anmäler någon
-internal enum class ReportReason(val label: String) {
+enum class ReportReason(val label: String) {
     FakeProfile("Falsk profil"),
     Money("Ber om pengar"),
     Threat("Otrevlig eller hotfull"),
@@ -12,36 +12,37 @@ internal enum class ReportReason(val label: String) {
     Other("Något annat")
 }
 
-// Håller reda på blockerade exempelprofiler. App.kt sparar dem på användarens konto.
-// Anmälningar skickas inte ännu.
+// En blockerad person. Namnet sparas så att det går att ångra sig senare.
+data class BlockedPerson(val id: String, val name: String)
+
+// Håller reda på vilka användaren har blockerat. App.kt sparar listan på användarens konto.
 internal class SafetyStore {
 
-    private val blockedProfiles = mutableStateListOf<ExampleProfile>()
+    private val blockedPeople = mutableStateListOf<BlockedPerson>()
 
     // Alla blockerade, den senaste först
-    val blocked: List<ExampleProfile>
-        get() = blockedProfiles.asReversed().toList()
+    val blocked: List<BlockedPerson>
+        get() = blockedPeople.asReversed().toList()
 
-    // Namnen i den form som sparas på kontot
-    fun savedNames(): List<String> = blockedProfiles.map { it.name }
+    // Listan i den form som sparas på kontot
+    fun savedBlocks(): List<BlockedPerson> = blockedPeople.toList()
 
     // Lägger tillbaka sparade blockeringar när användaren loggar in
-    fun restore(names: List<String>) {
-        blockedProfiles.clear()
-        blockedProfiles.addAll(names.mapNotNull { name -> exampleProfiles.find { it.name == name } })
+    fun restore(saved: List<BlockedPerson>) {
+        blockedPeople.clear()
+        blockedPeople.addAll(saved)
     }
 
     // Kontrollerar om en person är blockerad
-    fun isBlocked(profile: ExampleProfile): Boolean =
-        blockedProfiles.any { it.name == profile.name }
+    fun isBlocked(profile: Person): Boolean = blockedPeople.any { it.id == profile.id }
 
     // Döljer personen i hela appen
-    fun block(profile: ExampleProfile) {
-        if (!isBlocked(profile)) blockedProfiles.add(profile)
+    fun block(profile: Person) {
+        if (!isBlocked(profile)) blockedPeople.add(BlockedPerson(profile.id, profile.name))
     }
 
     // Visar personen igen. En matchning och ett samtal som fanns kommer tillbaka.
-    fun unblock(profile: ExampleProfile) {
-        blockedProfiles.removeAll { it.name == profile.name }
+    fun unblock(person: BlockedPerson) {
+        blockedPeople.removeAll { it.id == person.id }
     }
 }

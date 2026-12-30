@@ -1,0 +1,298 @@
+package com.example.match55plus
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.launch
+
+// En matchning tillsammans med det senaste meddelandet
+internal data class Conversation(
+    val match: Match,
+    val status: ChatStatus,
+
+    // Finns först när någon har skrivit
+    val lastMessage: ChatMessage? = null,
+
+    // Matchningen har inte visats för dig än
+    val isNew: Boolean = false
+) {
+    val id: String get() = match.profile.id
+}
+
+// Det andra medlemmar får se, eller null när något som behövs saknas
+internal fun ProfileDraft.publicProfile(userId: String, age: Int?, goal: RelationshipGoal): Person? {
+    val profile = normalized()
+    val gender = profile.gender ?: return null
+    if (profile.displayName.isEmpty() || age == null) return null
+    return Person(
+        id = userId,
+        name = profile.displayName,
+        age = age,
+        city = profile.city,
+        about = profile.introduction,
+        interests = profile.interests,
+        goal = goal,
+        gender = gender,
+        county = profile.county,
+        photoId = photoIdOf(profile.photoBase64)
+    )
+}
+
+// Ett kort nummer som blir ett annat när bilden byts
+internal fun photoIdOf(photo: String?): String =
+    if (photo.isNullOrEmpty()) "" else "${photo.length}-${photo.hashCode().toUInt()}"
+
+// Visas i matchningar när den andra inte längre är medlem
+private fun formerMember(match: MemberMatch) = Person(
+    id = match.memberId, name = "Tidigare medlem", age = 0, city = "",
+    about = "Personen är inte längre medlem i Match55plus.", interests = "",
+    goal = match.goal, gender = Gender.Other
+)
+
+// Håller reda på riktiga medlemmar: den egna synligheten, Upptäck, matchningar och samtal.
+// Utan service fungerar appen bara med exempelpersoner.
+internal class MemberStore(private val service: MemberService?, private val userId: String) {
+
+    // Läget för den egna profilen
+    var status by mutableStateOf(MemberStatus())
+        private set
+
+    // Medlemmarna som är hämtade till Upptäck
+    private val loadedPeople = mutableStateListOf<Person>()
+    private var lastLoaded: String? = null
+    private var allLoaded by mutableStateOf(false)
+
+    // Visas i Upptäck medan medlemmar hämtas eller när det inte gick
+    var loadingPeople by mutableStateOf(false)
+        private set
+    var peopleFailed by mutableStateOf(false)
+        private set
+
+    // Matchningarna och profilerna som hör till. En profil som är null finns inte kvar.
+    private var matches by mutableStateOf<List<MemberMatch>>(emptyList())
+    private val matchProfiles = mutableStateMapOf<String, Person?>()
+
+    // De som har blockerat dig
+    private var blockedBy by mutableStateOf<Set<String>>(emptySet())
+
+    // Meddelandena i samtalen som har öppnats
+    private val messages = mutableStateMapOf<String, List<ChatMessage>>()
+
+    // Alla som kan visas i Upptäck
+    val people: List<Person>
+        get() {
+            val hidden = blockedBy + matchedIds + userId
+            return loadedPeople.filter { it.id !in hidden }
+        }
+
+    // Matchningarna med det senaste meddelandet. De visas när profilen är hämtad.
+    val conversations: List<Conversation>
+        get() = matches.filter { it.memberId !in blockedBy && it.memberId in matchProfiles }.map { match ->
+            val last = match.lastMessage
+            Conversation(
+                match = Match(matchProfiles[match.memberId] ?: formerMember(match), match.goal),
+                status = when {
+                    match.unread -> ChatStatus.Unread
+                    last?.fromMe == true -> ChatStatus.Sent
+                    else -> ChatStatus.Read
+                },
+                lastMessage = last,
+                isNew = match.readAt == null
+            )
+        }
+
+    val matchedIds: Set<String> get() = matches.map { it.memberId }.toSet()
+
+    // Falskt när läget inte gick att hämta. Då hämtas det igen i listen().
+    private var statusLoaded = service == null
+
+    // Hämtar läget för den egna profilen. Går det inte fungerar resten av appen ändå.
+    suspend fun loadStatus() {
+        val service = service ?: return
+        try {
+            status = service.loadStatus(userId)
+            statusLoaded = true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            statusLoaded = false
+        }
+    }
+
+    // Hämtar den egna bilden, till exempel på en ny telefon
+    suspend fun loadOwnPhoto(): String? =
+        if (status.published?.photoId.isNullOrEmpty()) null else service?.loadPhoto(userId)
+
+    // Visar, uppdaterar eller döljer den egna profilen
+    suspend fun publish(profile: Person, photo: String?, visible: Boolean) {
+        val service = checkNotNull(service)
+        val before = status
+        if (before.published == null) service.saveConsent(userId)
+        service.publish(userId, profile, visible, photo, photoChanged = before.published?.photoId != profile.photoId)
+        status = status.copy(published = profile, visible = visible)
+        if (before.visible != visible) reloadPeople()
+    }
+
+    // Ser till att andra ser det senaste efter att profilen har ändrats
+    suspend fun update(profile: Person?, photo: String?) {
+        val published = status.published
+        if (profile == null || published == null || profile == published) return
+        retrying { publish(profile, photo, status.visible) }
+    }
+
+    // Tar tillbaka samtycket. Profilen, matchningarna och samtalen försvinner, men kontot finns kvar.
+    suspend fun leave() {
+        checkNotNull(service).leave(userId)
+        status = status.copy(published = null, visible = false)
+        matches = emptyList()
+        messages.clear()
+        reloadPeople()
+    }
+
+    // Börjar om från den första medlemmen
+    fun reloadPeople() {
+        loadedPeople.clear()
+        lastLoaded = null
+        allLoaded = false
+        peopleFailed = false
+    }
+
+    // Hämtar fler medlemmar när det börjar ta slut i Upptäck
+    suspend fun keepPeopleLoaded(needsMore: () -> Boolean) {
+        fun shouldLoad() = service != null && status.visible && !allLoaded && !peopleFailed && needsMore()
+        snapshotFlow { shouldLoad() }.collect {
+            while (shouldLoad()) loadMorePeople()
+        }
+    }
+
+    // Hämtar nästa del av medlemmarna
+    private suspend fun loadMorePeople() {
+        loadingPeople = true
+        try {
+            val page = checkNotNull(service).loadMembers(lastLoaded)
+            loadedPeople.addAll(page.people.filter { new -> loadedPeople.none { it.id == new.id } })
+            lastLoaded = page.last
+            allLoaded = page.last == null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            peopleFailed = true
+        } finally {
+            loadingPeople = false
+        }
+    }
+
+    // Låter Upptäck försöka igen efter ett fel
+    fun retryPeople() {
+        peopleFailed = false
+    }
+
+    // Lyssnar på matchningar, meddelanden och blockeringar så länge appen är öppen
+    suspend fun listen() = coroutineScope {
+        if (service == null) return@coroutineScope
+        if (!statusLoaded) launch { retrying { status = service.loadStatus(userId); statusLoaded = true } }
+        launch { retrying { service.blockedBy(userId).collect { blockedBy = it } } }
+        launch { retrying { service.matches(userId).conflate().collect { showMatches(it) } } }
+        Unit
+    }
+
+    // Visar matchningarna och hämtar profiler som saknas
+    private suspend fun showMatches(current: List<MemberMatch>) {
+        matches = current
+        current.filter { it.memberId !in matchProfiles }.forEach {
+            matchProfiles[it.memberId] = loadedPeople.find { person -> person.id == it.memberId }
+                ?: service?.loadMember(it.memberId)
+        }
+    }
+
+    // Skickar valen i tur och ordning. Utan nät väntar de och skickas senare.
+    suspend fun sendChoices(unsent: () -> List<SavedChoice>, onSent: (SavedChoice) -> Unit) {
+        val service = service ?: return
+        snapshotFlow(unsent).collect { choices ->
+            choices.forEach { choice ->
+                retrying { service.choose(userId, choice.id, choice.goal) }
+                onSent(choice)
+            }
+        }
+    }
+
+    // Meddelandena i ett samtal, det äldsta först
+    fun messagesWith(memberId: String): List<ChatMessage> = messages[memberId].orEmpty()
+
+    // Följer ett samtal så länge det är öppet
+    suspend fun followChat(memberId: String) {
+        val service = service ?: return
+        retrying { service.messages(userId, memberId).collect { messages[memberId] = it } }
+    }
+
+    // Skickar ett meddelande och svarar om det gick
+    suspend fun send(memberId: String, text: String): Boolean = try {
+        checkNotNull(service).send(userId, memberId, text.trim().take(MAX_MESSAGE_LENGTH))
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+    // Sparar att matchningen är öppnad, men bara om något är nytt
+    suspend fun markAsRead(memberId: String) {
+        val match = matches.find { it.memberId == memberId } ?: return
+        if (match.readAt != null && !match.unread) return
+        try {
+            service?.markAsRead(userId, memberId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Den visas som oläst tills nästa gång samtalet öppnas
+        }
+    }
+
+    // Avslutar matchningen. Den försvinner direkt ur listan.
+    suspend fun unmatch(memberId: String) {
+        val service = service ?: return
+        matches = matches.filter { it.memberId != memberId }
+        messages.remove(memberId)
+        retrying { service.unmatch(userId, memberId) }
+    }
+
+    // Döljer dig för en annan medlem
+    suspend fun block(memberId: String) {
+        val service = service ?: return
+        retrying { service.block(userId, memberId) }
+    }
+
+    // Ångrar blockeringen
+    suspend fun unblock(memberId: String) {
+        val service = service ?: return
+        retrying { service.unblock(userId, memberId) }
+    }
+
+    // Skickar en anmälan. Kastar ett fel om den inte kom fram.
+    suspend fun report(person: Person, reason: ReportReason, details: String) {
+        checkNotNull(service).report(userId, person, reason, details.trim())
+    }
+
+    // Försöker igen när något går fel, med längre och längre väntan
+    private suspend fun retrying(block: suspend () -> Unit) {
+        var wait = 2_000L
+        while (true) {
+            try {
+                block()
+                return
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                delay(wait)
+                wait = (wait * 2).coerceAtMost(60_000)
+            }
+        }
+    }
+}

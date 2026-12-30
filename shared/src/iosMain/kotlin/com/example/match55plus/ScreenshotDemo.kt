@@ -40,7 +40,9 @@ private object DemoProfile : ProfileDraftStore {
         displayName = "Anna",
         city = "Malmö",
         interests = "Promenader · Matlagning · Böcker",
-        goal = RelationshipGoal.Both
+        goal = RelationshipGoal.Both,
+        gender = Gender.Woman,
+        county = "Skåne"
     )
 
     override suspend fun save(userId: String, draft: ProfileDraft) = Unit
@@ -61,7 +63,7 @@ private object DemoActivity : MemberActivityStore {
 private object DemoChats : MemberChatStore {
     override suspend fun load(userId: String) = listOf(
         SavedChat(
-            name = "Maria",
+            id = "Maria",
             messages = listOf(
                 ChatMessage(
                     "Hej! Jag älskar att dansa. Vilken musik tycker du om?",

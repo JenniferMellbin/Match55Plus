@@ -13,8 +13,8 @@ class SafetyStoreTest {
         val store = SafetyStore()
         store.block(eva)
         store.block(eva)
-        assertEquals(listOf(eva), store.blocked)
-        store.unblock(eva)
+        assertEquals(listOf("Eva"), store.blocked.map { it.name })
+        store.unblock(store.blocked.single())
         assertFalse(store.isBlocked(eva))
     }
 
@@ -28,6 +28,6 @@ class SafetyStoreTest {
         chats.delete("Eva")
         assertTrue(discovery.matches.isEmpty())
         assertTrue(discovery.hasChosen(eva))
-        assertTrue(chats.recentNames().isEmpty())
+        assertTrue(chats.savedChats().isEmpty())
     }
 }

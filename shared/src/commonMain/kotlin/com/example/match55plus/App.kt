@@ -28,6 +28,8 @@ import match55plus.shared.generated.resources.google_logo
 import match55plus.shared.generated.resources.apple_logo
 import match55plus.shared.generated.resources.facebook_logo
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 // Appens gemensamma färgtema
@@ -73,6 +75,8 @@ fun App(
     birthDateStore: BirthDateStore? = null,
     activityStore: MemberActivityStore? = null,
     memberChatStore: MemberChatStore? = null,
+    memberService: MemberService? = null,
+    adminService: AdminService? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
     // Sidan som öppnas när en sparad inloggning gäller. Bara skärmbilderna för iPhone ändrar den.
@@ -84,12 +88,23 @@ fun App(
 
     var signedInUser by remember { mutableStateOf<AuthUser?>(null) }
 
+    // Arbete som ska fortsätta även när man byter sida, till exempel att skicka ett meddelande
+    val scope = rememberCoroutineScope()
+
+    // Villkoren, integritetspolicyn eller trygghetssidan när någon av dem är öppen
+    var legalText by remember { mutableStateOf<LegalText?>(null) }
+
     // Töms när användaren loggar ut. Allt finns kvar på kontot.
     val discoveryStore = remember(signedInUser?.uid) { DiscoveryStore() }
     val chatStore = remember(signedInUser?.uid) { ChatStore() }
-    var chatMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
-    var newMatch by remember(signedInUser?.uid) { mutableStateOf<ExampleMatch?>(null) }
+    var chatMatch by remember(signedInUser?.uid) { mutableStateOf<Match?>(null) }
+    var newMatch by remember(signedInUser?.uid) { mutableStateOf<Match?>(null) }
     val safetyStore = remember(signedInUser?.uid) { SafetyStore() }
+    val memberStore = remember(signedInUser?.uid) { MemberStore(memberService, signedInUser?.uid.orEmpty()) }
+    val ownProfile = remember(signedInUser?.uid) {
+        OwnProfile(signedInUser?.uid.orEmpty(), profileDraftStore, birthDateStore)
+    }
+    val memberPhotos = remember(signedInUser?.uid) { MemberPhotos(scope) { memberService?.loadPhoto(it) } }
     // Sparade val ska vara hämtade innan nya får sparas
     var activityLoaded by remember(signedInUser?.uid) {
         mutableStateOf(activityStore == null && memberChatStore == null)
@@ -112,7 +127,7 @@ fun App(
                     ready = activityLoaded,
                     attempt = saveAttempt,
                     current = {
-                        MemberActivity(discoveryStore.savedChoices(), safetyStore.savedNames(), search)
+                        MemberActivity(discoveryStore.savedChoices(), safetyStore.savedBlocks(), search)
                     },
                     save = { activityStore.save(userId, it) },
                     onResult = { activityNotSaved = !it }
@@ -138,29 +153,49 @@ fun App(
             onAd = { showAd = true }
         )
     }
-    var reportProfile by remember(signedInUser?.uid) { mutableStateOf<ExampleProfile?>(null) }
+    // Alla som kan visas i Upptäck. Riktiga medlemmar kommer först.
+    val people = memberStore.people + if (SHOW_EXAMPLE_PROFILES) exampleProfiles else emptyList()
+
+    // Alla matchningar med det senaste meddelandet, utom blockerade och avmatchade
+    val exampleMatches = if (SHOW_EXAMPLE_PROFILES) discoveryStore.matches else emptyList()
+    val conversations = (memberStore.conversations + exampleMatches.map { chatStore.conversationWith(it) })
+        .filter { !safetyStore.isBlocked(it.match.profile) && !discoveryStore.hasUnmatched(it.id) }
+
+    var reportProfile by remember(signedInUser?.uid) { mutableStateOf<Person?>(null) }
     var reportPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
 
     // Öppnar ett samtal och minns vilken flik man kom från
-    fun openChat(match: ExampleMatch) {
+    fun openChat(match: Match) {
         chatPreviousScreen = currentScreen
         chatMatch = match
         currentScreen = AppScreen.Chat
     }
 
     // Öppnar anmälan och minns var man kom ifrån
-    fun openReport(profile: ExampleProfile) {
+    fun openReport(profile: Person) {
         reportPreviousScreen = currentScreen
         reportProfile = profile
         currentScreen = AppScreen.Report
     }
 
-    // Tar bort matchningen och hela samtalet
-    fun unmatch(profile: ExampleProfile) {
+    // Tar bort matchningen och hela samtalet. En riktig matchning avslutas av KeepMembersUpdated.
+    fun unmatch(profile: Person) {
         discoveryStore.unmatch(profile)
-        chatStore.delete(profile.name)
+        chatStore.delete(profile.id)
         currentScreen = AppScreen.Matches
+    }
+
+    // Blockerar en person. En medlem kan sedan varken se dig eller skriva till dig.
+    fun block(profile: Person) {
+        safetyStore.block(profile)
+        if (!profile.isExample) scope.launch { memberStore.block(profile.id) }
+    }
+
+    // Ångrar blockeringen
+    fun unblock(person: BlockedPerson) {
+        safetyStore.unblock(person)
+        if (exampleProfiles.none { it.id == person.id }) scope.launch { memberStore.unblock(person.id) }
     }
 
     // Tömmer val, matchningar och samtal och visar Upptäck från början.
@@ -174,6 +209,36 @@ fun App(
 
     // Kontot som har klarat ålderskontrollen
     var ageConfirmedFor by remember { mutableStateOf<String?>(null) }
+
+    // Håller kontakten med andra medlemmar så länge användaren är inloggad
+    signedInUser?.uid?.takeIf { activityLoaded && ageConfirmedFor == it }?.let { userId ->
+        key(userId) {
+            KeepMembersUpdated(
+                userId = userId,
+                members = memberStore,
+                discovery = discoveryStore,
+                own = ownProfile,
+                search = search,
+                scope = scope,
+                peopleLeft = {
+                    memberStore.people.count {
+                        !discoveryStore.hasChosen(it) && !safetyStore.isBlocked(it) && search.matches(it)
+                    }
+                }
+            )
+
+            // Firar nya matchningar, en i taget och bara en gång, när användaren är i Upptäck
+            val celebrated = remember { mutableStateListOf<String>() }
+            val unseen = conversations.firstOrNull { it.isNew && it.lastMessage == null && it.id !in celebrated }
+            LaunchedEffect(unseen?.id, currentScreen, newMatch, showAd) {
+                if (unseen != null && currentScreen == AppScreen.Discover && newMatch == null && !showAd) {
+                    celebrated.add(unseen.id)
+                    newMatch = unseen.match
+                    scope.launch { memberStore.markAsRead(unseen.id) }
+                }
+            }
+        }
+    }
 
     // Loggar ut och går tillbaka till välkomstskärmen
     fun logout() {
@@ -233,7 +298,9 @@ fun App(
     // Delar autentiseringen med appens skärmar
     CompositionLocalProvider(
         LocalAuthService provides authService,
-        LocalBirthDateStore provides birthDateStore
+        LocalBirthDateStore provides birthDateStore,
+        LocalMemberPhotos provides memberPhotos,
+        LocalShowLegalText provides { legalText = it }
     ) {
 
         MaterialTheme {
@@ -275,11 +342,16 @@ fun App(
             // Reklamen väntar tills en eventuell matchning har visats klart
             val adVisible = showAd && newMatch == null && member != null &&
                     !needsAgeCheck && activityLoaded && currentScreen == AppScreen.Discover
-            val showNavigation = member != null && !needsAgeCheck && activityLoaded &&
+            val showNavigation = member != null && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
                     currentScreen != AppScreen.Chat &&
                     currentScreen != AppScreen.Report && newMatch == null && !adVisible &&
                     (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home)
 
+            // Ett avstängt konto kan bara raderas eller loggas ut
+            val showSuspended = member != null && !needsAgeCheck && activityLoaded && memberStore.status.suspended &&
+                    !(currentScreen == AppScreen.Profile && profilePage == ProfilePage.DeleteAccount)
+
+            Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(Burgundy)) {
             Box(Modifier.weight(1f).fillMaxWidth().then(
                 if (showNavigation) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
@@ -297,13 +369,30 @@ fun App(
                 LoadActivityScreen(
                     userId = member.uid,
                     load = {
-                        val activity = activityStore?.load(member.uid) ?: MemberActivity()
-                        val chats = memberChatStore?.load(member.uid).orEmpty()
-                        discoveryStore.restore(activity.choices)
-                        safetyStore.restore(activity.blocked)
-                        search = activity.search
-                        chatStore.restore(chats)
+                        // Allt hämtas samtidigt, så att det går fortare
+                        coroutineScope {
+                            launch {
+                                val activity = activityStore?.load(member.uid) ?: MemberActivity()
+                                discoveryStore.restore(activity.choices)
+                                safetyStore.restore(activity.blocked)
+                                search = activity.search
+                            }
+                            launch { chatStore.restore(memberChatStore?.load(member.uid).orEmpty()) }
+                            launch { ownProfile.load() }
+                            launch { memberStore.loadStatus() }
+                        }
+                        if (!memberStore.status.published?.photoId.isNullOrEmpty()) {
+                            ownProfile.restorePhoto { memberStore.loadOwnPhoto() }
+                        }
                         activityLoaded = true
+                    },
+                    onLogout = { logout() }
+                )
+            } else if (showSuspended) {
+                SuspendedScreen(
+                    onDeleteAccount = {
+                        profilePage = ProfilePage.DeleteAccount
+                        currentScreen = AppScreen.Profile
                     },
                     onLogout = { logout() }
                 )
@@ -373,12 +462,11 @@ fun App(
                         // Från flikarna går telefonens tillbakaknapp till Upptäck
                         backHandler(true) { currentScreen = AppScreen.Discover }
                         MatchesScreen(
-                            matches = discoveryStore.matches.filter { !safetyStore.isBlocked(it.profile) },
-                            store = chatStore,
+                            conversations = conversations,
                             onOpenChat = { openChat(it) },
                             onDiscover = { currentScreen = AppScreen.Discover },
                             onUnmatch = { unmatch(it.profile) },
-                            onBlock = { safetyStore.block(it.profile) },
+                            onBlock = { block(it.profile) },
                             onReport = { openReport(it.profile) }
                         )
                     } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -389,16 +477,44 @@ fun App(
                     if (signedInUser?.emailVerified == true && match != null) {
                         // Telefonens bakåtknapp går tillbaka till fliken man kom från
                         backHandler(true) { currentScreen = chatPreviousScreen }
+                        val person = match.profile
+                        var sendFailed by remember(person.id) { mutableStateOf(false) }
+
+                        // Avslutar den andra matchningen stängs samtalet
+                        val stillMatched = conversations.any { it.id == person.id }
+                        LaunchedEffect(stillMatched) { if (!stillMatched) currentScreen = AppScreen.Matches }
+                        if (!person.isExample) LaunchedEffect(person.id) { memberStore.followChat(person.id) }
+
                         ChatScreen(
                             match = match,
-                            store = chatStore,
+                            messages = if (person.isExample) {
+                                chatStore.messagesWith(person.id)
+                            } else {
+                                memberStore.messagesWith(person.id)
+                            },
+                            sendFailed = sendFailed,
+                            onSend = { text ->
+                                when {
+                                    person.isExample -> chatStore.send(person.id, text)
+                                    text.isBlank() -> false
+                                    else -> {
+                                        sendFailed = false
+                                        scope.launch { sendFailed = !memberStore.send(person.id, text) }
+                                        true
+                                    }
+                                }
+                            },
+                            onRead = {
+                                if (person.isExample) chatStore.markAsRead(person.id)
+                                else scope.launch { memberStore.markAsRead(person.id) }
+                            },
                             onBack = { currentScreen = chatPreviousScreen },
-                            onUnmatch = { unmatch(match.profile) },
+                            onUnmatch = { unmatch(person) },
                             onBlock = {
-                                safetyStore.block(match.profile)
+                                block(person)
                                 currentScreen = AppScreen.Matches
                             },
-                            onReport = { openReport(match.profile) }
+                            onReport = { openReport(person) }
                         )
                     } else {
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
@@ -418,8 +534,11 @@ fun App(
                         backHandler(true, leaveReport)
                         ReportScreen(
                             profile = profile,
+                            onSend = { reason, details ->
+                                if (!profile.isExample) memberStore.report(profile, reason, details)
+                            },
                             onBack = leaveReport,
-                            onBlock = { safetyStore.block(profile) },
+                            onBlock = { block(profile) },
                             onDone = leaveReport
                         )
                     } else {
@@ -430,15 +549,26 @@ fun App(
                 AppScreen.Discover -> {
                     if (signedInUser?.emailVerified == true) {
                         DiscoverScreen(
+                            people = people,
                             store = discoveryStore,
                             safety = safetyStore,
+                            members = memberStore,
+                            hasMatches = conversations.isNotEmpty(),
                             search = search,
                             onSearchChange = { search = it },
-                            onMatch = {
-                                chatStore.addExampleMessage(it)
-                                newMatch = it
+                            onChoose = { person, goal ->
+                                // En exempelperson svarar direkt. Valet av en medlem skickas av KeepMembersUpdated.
+                                discoveryStore.choose(person, goal)?.let {
+                                    chatStore.addExampleMessage(it)
+                                    newMatch = it
+                                }
                             },
                             onShowMatches = { currentScreen = AppScreen.Matches },
+                            onShowVisibility = {
+                                profilePage = ProfilePage.Visibility
+                                currentScreen = AppScreen.Profile
+                            },
+                            onBlock = { block(it) },
                             onReport = { openReport(it) }
                         )
                     } else {
@@ -452,13 +582,17 @@ fun App(
                     if (user != null && user.emailVerified) {
                         backHandler(profilePage == ProfilePage.Home) { currentScreen = AppScreen.Discover }
                         ProfileScreen(
-                            user = user,
-                            store = profileDraftStore,
+                            userId = user.uid,
+                            own = ownProfile,
+                            members = memberStore,
+                            admin = adminService,
+                            loadMember = { memberService?.loadMember(it) },
                             page = profilePage,
                             onPageChange = { profilePage = it },
                             search = search,
                             onSearchChange = { search = it },
-                            safety = safetyStore,
+                            blocked = safetyStore.blocked,
+                            onUnblock = { unblock(it) },
                             onReset = { resetExamples() },
                             onLogout = { logout() },
                             loginProvider = authService?.socialProvider(),
@@ -500,7 +634,7 @@ fun App(
             // Firar matchningen ovanpå Upptäck
             newMatch?.takeIf { member != null && !needsAgeCheck }?.let { match ->
                 backHandler(true) { newMatch = null }
-                key(match.profile.name) {
+                key(match.profile.id) {
                     MatchCelebration(
                         match = match,
                         onMessage = {
@@ -519,15 +653,47 @@ fun App(
                 MainNavigation(
                     selected = currentScreen,
                     onSelect = { currentScreen = it },
-                    unreadCount = discoveryStore.matches.count {
-                        !safetyStore.isBlocked(it.profile) &&
-                                chatStore.statusWith(it.profile.name) == ChatStatus.Unread
-                    }
+                    unreadCount = conversations.count { it.status == ChatStatus.Unread || it.isNew }
                 )
+            }
+            }
+
+            // Ligger ovanpå allt annat, så att man kommer tillbaka till samma ställe
+            legalText?.let {
+                backHandler(true) { legalText = null }
+                LegalScreen(it, onBack = { legalText = null })
             }
             }
         }
     }
+}
+
+// Håller kontakten med andra medlemmar: lyssnar, skickar val och hämtar fler profiler
+@Composable
+private fun KeepMembersUpdated(
+    userId: String,
+    members: MemberStore,
+    discovery: DiscoveryStore,
+    own: OwnProfile,
+    search: SearchPreferences,
+    scope: CoroutineScope,
+    peopleLeft: () -> Int
+) {
+    val currentPeopleLeft by rememberUpdatedState(peopleLeft)
+
+    LaunchedEffect(Unit) { members.listen() }
+    LaunchedEffect(Unit) { members.sendChoices({ discovery.unsentChoices }, discovery::markAsSent) }
+    LaunchedEffect(Unit) { members.keepPeopleLoaded { currentPeopleLeft() < 5 } }
+
+    // Andra ska se det senaste när profilen, åldern eller det man söker har ändrats
+    val profile = own.saved.publicProfile(userId, own.age, search.goal)
+    LaunchedEffect(profile, own.photoMissing, members.status) {
+        if (!own.photoMissing) members.update(profile, own.saved.photoBase64)
+    }
+
+    // Avslutar matchningar som användaren har tagit bort
+    val unmatched = members.matchedIds.filter { discovery.hasUnmatched(it) }
+    LaunchedEffect(unmatched) { unmatched.forEach { scope.launch { members.unmatch(it) } } }
 }
 
 // Visas när inloggningen inte kan kontrolleras vid starten. Användaren är fortfarande inloggad.
@@ -758,6 +924,7 @@ fun LoginScreen(
             textAlign = TextAlign.Center,
             lineHeight = 22.sp
         )
+        LegalLinks()
 
         Spacer(modifier = Modifier.height(16.dp))
 

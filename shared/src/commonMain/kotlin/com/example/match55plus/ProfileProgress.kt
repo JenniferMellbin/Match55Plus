@@ -21,6 +21,7 @@ private const val MAX_VISIBLE_STEPS = 3
 // Det som gör en profil komplett, i den ordning det visas
 internal enum class ProfileStep(val label: String) {
     Name("Skriv ditt namn"),
+    Gender("Välj kvinna, man eller annat"),
     Photo("Lägg till en bild"),
     City("Skriv var du bor"),
     Introduction("Skriv några rader om dig"),
@@ -31,8 +32,9 @@ internal enum class ProfileStep(val label: String) {
 internal fun ProfileDraft.missingSteps(): List<ProfileStep> = ProfileStep.entries.filter { step ->
     when (step) {
         ProfileStep.Name -> displayName.isBlank()
+        ProfileStep.Gender -> gender == null
         ProfileStep.Photo -> photoBase64.isNullOrBlank()
-        ProfileStep.City -> city.isBlank()
+        ProfileStep.City -> city.isBlank() && county.isBlank()
         ProfileStep.Introduction -> introduction.isBlank()
         ProfileStep.Interests -> parseInterests(interests).isEmpty()
     }

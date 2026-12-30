@@ -1,0 +1,126 @@
+package com.example.match55plus
+
+import kotlin.time.Instant
+import kotlinx.coroutines.flow.Flow
+
+// Versionen av villkoren som medlemmen godkänner. Byt datum när texterna ändras på ett viktigt sätt.
+const val TERMS_VERSION = "2026-12-30"
+
+// Läget för det egna kontot bland medlemmarna
+data class MemberStatus(
+    // Den egna profilen som andra ser den, eller null om den inte finns för andra
+    val published: Person? = null,
+
+    // Visas profilen i Upptäck?
+    val visible: Boolean = false,
+
+    // Är kontot avstängt av en administratör?
+    val suspended: Boolean = false,
+
+    // Får kontot läsa anmälningar?
+    val admin: Boolean = false
+)
+
+// En del av alla medlemmar. last används för att hämta nästa del och är null när alla är hämtade.
+data class MemberPage(val people: List<Person>, val last: String?)
+
+// En riktig matchning mellan två medlemmar
+data class MemberMatch(
+    val memberId: String,
+    val goal: RelationshipGoal,
+    val createdAt: Instant,
+    val lastMessage: ChatMessage? = null,
+
+    // När du senast öppnade samtalet, eller null om matchningen är helt ny
+    val readAt: Instant? = null
+) {
+    // Har den andra skrivit något du inte har läst?
+    val unread: Boolean
+        get() = lastMessage != null && !lastMessage.fromMe && (readAt == null || readAt < lastMessage.sentAt)
+}
+
+// Allt som rör riktiga medlemmar. Firebase kontrollerar själv vem som får göra vad.
+interface MemberService {
+
+    // Hämtar läget för det egna kontot
+    suspend fun loadStatus(userId: String): MemberStatus
+
+    // Sparar att medlemmen har godkänt villkoren och att profilen visas för andra
+    suspend fun saveConsent(userId: String)
+
+    // Visar, uppdaterar eller döljer den egna profilen. Bilden skickas bara när den har ändrats.
+    suspend fun publish(userId: String, profile: Person, visible: Boolean, photo: String?, photoChanged: Boolean)
+
+    // Tar bort profilen, valen, matchningarna, samtalen och samtycket. Kontot finns kvar.
+    suspend fun leave(userId: String)
+
+    // Hämtar synliga medlemmar till Upptäck
+    suspend fun loadMembers(after: String?): MemberPage
+
+    // Hämtar en profil, eller null om den inte finns kvar
+    suspend fun loadMember(memberId: String): Person?
+
+    // Hämtar en profilbild, eller null om den saknas
+    suspend fun loadPhoto(memberId: String): String?
+
+    // Sparar valet. Har den andra redan valt samma sak skapas matchningen.
+    // goal är null när profilen hoppas över.
+    suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?)
+
+    // Matchningarna, om och om igen så fort något ändras
+    fun matches(userId: String): Flow<List<MemberMatch>>
+
+    // Meddelandena i ett samtal, det äldsta först
+    fun messages(userId: String, memberId: String): Flow<List<ChatMessage>>
+
+    // Skickar ett meddelande till en matchning
+    suspend fun send(userId: String, memberId: String, text: String)
+
+    // Sparar att samtalet eller matchningen är öppnad
+    suspend fun markAsRead(userId: String, memberId: String)
+
+    // Avslutar matchningen och tar bort samtalet för båda
+    suspend fun unmatch(userId: String, memberId: String)
+
+    // De som har blockerat dig. Appen döljer dem utan att berätta varför.
+    fun blockedBy(userId: String): Flow<Set<String>>
+
+    // Döljer dig för en annan medlem
+    suspend fun block(userId: String, memberId: String)
+
+    // Ångrar blockeringen
+    suspend fun unblock(userId: String, memberId: String)
+
+    // Skickar en anmälan till administratören
+    suspend fun report(userId: String, person: Person, reason: ReportReason, details: String)
+}
+
+// Vad som har hänt med en anmälan
+enum class ReportStatus { New, Closed, Suspended }
+
+// En anmälan så som administratören ser den
+data class MemberReport(
+    val id: String,
+    val aboutId: String,
+    val aboutName: String,
+    val reason: ReportReason,
+    val details: String,
+    val createdAt: Instant,
+    val status: ReportStatus
+)
+
+// Det som bara en administratör får göra
+interface AdminService {
+
+    // De senaste anmälningarna, den nyaste först
+    suspend fun loadReports(): List<MemberReport>
+
+    // Lägger undan en anmälan utan åtgärd
+    suspend fun closeReport(report: MemberReport)
+
+    // Stänger av kontot och tar bort profilen, så att ingen kan se den
+    suspend fun suspendMember(report: MemberReport)
+
+    // Låter personen visa sin profil igen
+    suspend fun liftSuspension(report: MemberReport)
+}

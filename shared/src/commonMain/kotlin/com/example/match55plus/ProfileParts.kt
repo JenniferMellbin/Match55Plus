@@ -1,5 +1,6 @@
 package com.example.match55plus
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -13,6 +14,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +58,82 @@ internal val plusIcon = ImageVector.Builder("Lägg till", 24.dp, 24.dp, 24f, 24f
         moveTo(5f, 12f); lineTo(19f, 12f)
     }
 }.build()
+
+// Öga, för Synlig för andra
+internal val visibleIcon = ImageVector.Builder("Synlig", 24.dp, 24.dp, 24f, 24f).apply {
+    path(
+        fill = null, stroke = SolidColor(Color.Black),
+        strokeLineWidth = 1.8f, strokeLineCap = StrokeCap.Round
+    ) {
+        moveTo(2f, 12f)
+        curveTo(6f, 4.5f, 18f, 4.5f, 22f, 12f)
+        curveTo(18f, 19.5f, 6f, 19.5f, 2f, 12f); close()
+        moveTo(15f, 12f)
+        curveTo(15f, 16f, 9f, 16f, 9f, 12f)
+        curveTo(9f, 8f, 15f, 8f, 15f, 12f); close()
+    }
+}.build()
+
+// Tillbaka och rubrik högst upp på undersidorna
+@Composable
+internal fun PageHeader(title: String, onBack: () -> Unit, backLabel: String = "Min profil") {
+    Column {
+        TextButton(
+            onClick = onBack,
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.heightIn(min = 48.dp)
+        ) {
+            Text("‹ $backLabel", color = RoseGold, fontSize = 17.sp)
+        }
+        Text(title, color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
+    }
+}
+
+// Felmeddelande. Utan text visas ingenting.
+@Composable
+internal fun ProfileError(text: String) {
+    if (text.isNotEmpty()) Text(text, color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp)
+}
+
+// Ruta med en kort förklaring
+@Composable
+internal fun ProfileNote(text: String) {
+    Surface(color = Bordeaux, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Text(text, color = DustyRose, fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(16.dp))
+    }
+}
+
+// Guldfärgad huvudknapp
+@Composable
+internal fun GoldButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = RoseGold,
+            contentColor = Burgundy,
+            disabledContainerColor = RoseGold.copy(alpha = 0.6f),
+            disabledContentColor = Burgundy
+        )
+    ) {
+        Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// Knapp med ram för det som inte är huvudvalet
+@Composable
+internal fun OutlineButton(text: String, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.5.dp, RoseGold)
+    ) {
+        Text(text, color = RoseGold, fontSize = 18.sp)
+    }
+}
 
 // En bred rad med rubrik, förklaring och pil
 @Composable

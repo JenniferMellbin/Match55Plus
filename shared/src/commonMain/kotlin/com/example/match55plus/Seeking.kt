@@ -20,8 +20,12 @@ import kotlin.math.roundToInt
 // Högsta åldern som går att välja i sökningen
 const val MAXIMUM_SEARCH_AGE = 100
 
-// Exempelpersonens kön
-enum class Gender { Woman, Man }
+// Det man själv är. Den som väljer Annat visas för dem som vill träffa båda.
+enum class Gender(val label: String) {
+    Woman("Kvinna"),
+    Man("Man"),
+    Other("Annat")
+}
 
 // Vem användaren vill träffa
 enum class Seeking(val label: String) {
@@ -42,12 +46,17 @@ data class SearchPreferences(
     val goal: RelationshipGoal = RelationshipGoal.Both,
     val seeking: Seeking = Seeking.Both,
     val minAge: Int = MINIMUM_AGE,
-    val maxAge: Int = 85
+    val maxAge: Int = 85,
+
+    // Länet man söker i. Tom text betyder hela Sverige.
+    val county: String = ""
 ) {
 
     // Avgör om en person passar in på det användaren söker
-    fun matches(age: Int, gender: Gender, theirGoal: RelationshipGoal): Boolean =
-        age in minAge..maxAge && seeking.includes(gender) && commonGoal(goal, theirGoal) != null
+    fun matches(person: Person): Boolean =
+        person.age in minAge..maxAge && seeking.includes(person.gender) &&
+                commonGoal(goal, person.goal) != null &&
+                (county.isEmpty() || county == person.county)
 }
 
 // Kort text för knapparna och menyn
@@ -60,12 +69,19 @@ private fun shortLabel(goal: RelationshipGoal): String = when (goal) {
 // Sammanfattningen som visas i Min profil, till exempel "Kärlek, 60 till 75 år"
 internal fun searchSummary(search: SearchPreferences): String {
     val goal = if (search.goal == RelationshipGoal.Both) "Kärlek och vänskap" else shortLabel(search.goal)
-    return "$goal, ${search.minAge} till ${search.maxAge} år"
+    val place = if (search.county.isEmpty()) "" else ", ${search.county}"
+    return "$goal, ${search.minAge} till ${search.maxAge} år$place"
 }
 
 // Knappar i rad där en är vald
 @Composable
-private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit) {
+internal fun <T> ChoiceRow(
+    options: List<T>,
+    selected: T?,
+    label: (T) -> String,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit
+) {
     Row(
         Modifier.fillMaxWidth().selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -79,7 +95,7 @@ private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, o
                 border = BorderStroke(1.5.dp, if (isSelected) RoseGold else DustyRose.copy(alpha = 0.6f)),
                 modifier = Modifier.weight(1f)
                     .clip(shape)
-                    .selectable(isSelected, role = Role.RadioButton) { onSelect(option) }
+                    .selectable(isSelected, enabled, role = Role.RadioButton) { onSelect(option) }
             ) {
                 Box(
                     Modifier.heightIn(min = 52.dp).padding(horizontal = 4.dp),
@@ -97,7 +113,7 @@ private fun <T> ChoiceRow(options: List<T>, selected: T, label: (T) -> String, o
     }
 }
 
-// Fälten för vad man söker, vem man vill träffa och ålder.
+// Fälten för vad man söker, vem man vill träffa, ålder och län.
 // Används både i Min profil och i filtret.
 @Composable
 internal fun SearchFields(search: SearchPreferences, onChange: (SearchPreferences) -> Unit) {
@@ -149,5 +165,7 @@ internal fun SearchFields(search: SearchPreferences, onChange: (SearchPreference
                 inactiveTrackColor = DustyRose.copy(alpha = 0.4f)
             )
         )
+        Text("Var?", color = RoseGold, fontSize = 18.sp)
+        CountyField(search.county, emptyLabel = "Hela Sverige") { onChange(search.copy(county = it)) }
     }
 }

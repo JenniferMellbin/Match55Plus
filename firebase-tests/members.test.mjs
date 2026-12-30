@@ -1,0 +1,351 @@
+// Regler för riktiga medlemmar: vem som får se, välja, skriva, blockera och anmäla.
+import { readFile } from 'node:fs/promises';
+import { after, before, beforeEach, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
+import {
+  addDoc, collection, collectionGroup, deleteDoc, deleteField, doc, getDoc, getDocs, limit, query,
+  serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch
+} from 'firebase/firestore';
+
+setLogLevel('silent');
+let env;
+const thisYear = new Date().getUTCFullYear();
+const profile = (changes = {}) => ({
+  displayName: 'Anna', age: thisYear - 1960, gender: 'Woman', city: 'Malmö', county: 'Skåne',
+  introduction: 'Hej!', interests: 'Resor', goal: 'Both', photoId: '3-1', visible: true, updatedAt: serverTimestamp(), ...changes
+});
+const db = (uid, verified = true) => env.authenticatedContext(uid, { email_verified: verified }).firestore();
+const nobody = () => env.unauthenticatedContext().firestore();
+const pair = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
+const newMatch = (a, b, goal, by) => ({
+  members: [a, b].sort(), goal, createdAt: serverTimestamp(), lastAt: serverTimestamp(),
+  lastFrom: null, lastText: null, readAt: by ? { [by]: serverTimestamp() } : {}, closedBy: null
+});
+const like = (goal) => ({ goal, createdAt: serverTimestamp() });
+
+// Lägger in data utan regler, som om det redan fanns
+const seed = (write) => env.withSecurityRulesDisabled((context) => write(context.firestore()));
+const seedMember = (uid, changes = {}) => seed(async (store) => {
+  await setDoc(doc(store, `birthDates/${uid}`), { year: 1960, month: 5, day: 12 });
+  await setDoc(doc(store, `consents/${uid}`), { version: '1', sensitive: true, acceptedAt: new Date() });
+  await setDoc(doc(store, `members/${uid}`), profile({ updatedAt: new Date(), ...changes }));
+  await setDoc(doc(store, `memberPhotos/${uid}`), { image: 'abc', updatedAt: new Date() });
+});
+const seedMatch = (a, b, changes = {}) => seed((store) => setDoc(doc(store, `matches/${pair(a, b)}`), {
+  members: [a, b].sort(), goal: 'Love', createdAt: new Date(), lastAt: new Date(),
+  lastFrom: null, lastText: null, readAt: {}, closedBy: null, ...changes
+}));
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-match55plus-members',
+    firestore: { rules: await readFile(new URL('../firestore.rules', import.meta.url), 'utf8') }
+  });
+});
+beforeEach(() => env.clearFirestore());
+after(async () => { await env?.cleanup(); });
+
+test('a profile can only be published with verified email, birth date and consent', async () => {
+  const write = (uid, verified = true) => setDoc(doc(db(uid, verified), `members/${uid}`), profile());
+  await assertFails(write('anna'));
+  await seed((store) => setDoc(doc(store, 'birthDates/anna'), { year: 1960, month: 5, day: 12 }));
+  await assertFails(write('anna'));
+  await assertSucceeds(setDoc(doc(db('anna'), 'consents/anna'), { version: '1', sensitive: true, acceptedAt: serverTimestamp() }));
+  await assertFails(write('anna', false));
+  await assertSucceeds(write('anna'));
+});
+test('consent has to be given by the person, and has to be a yes', async () => {
+  const consent = (changes = {}) => ({ version: '1', sensitive: true, acceptedAt: serverTimestamp(), ...changes });
+  await assertFails(setDoc(doc(db('bo'), 'consents/anna'), consent()));
+  await assertFails(setDoc(doc(db('anna'), 'consents/anna'), consent({ sensitive: false })));
+  await assertFails(setDoc(doc(db('anna'), 'consents/anna'), consent({ acceptedAt: new Date(0) })));
+  await assertSucceeds(setDoc(doc(db('anna'), 'consents/anna'), consent()));
+  await assertFails(getDoc(doc(db('bo'), 'consents/anna')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'consents/anna')));
+});
+test('the public profile has to be true and complete', async () => {
+  await seedMember('anna');
+  const target = doc(db('anna'), 'members/anna');
+  await assertSucceeds(setDoc(target, profile()));
+  await assertSucceeds(setDoc(target, profile({ age: thisYear - 1961 })));
+  for (const change of [{ age: thisYear - 1960 - 5 }, { age: thisYear - 1960 + 1 }, { age: '66' }, { displayName: '' },
+    { displayName: 'x'.repeat(51) }, { gender: 'X' }, { goal: 'X' }, { introduction: 'x'.repeat(501) },
+    { visible: 'ja' }, { photoId: 'x'.repeat(41) }, { email: 'anna@example.com' }, { birthDate: '1960-05-12' }, { updatedAt: new Date(0) }]) {
+    await assertFails(setDoc(target, profile(change)));
+  }
+  await assertFails(setDoc(doc(db('bo'), 'members/anna'), profile()));
+});
+test('only visible members can browse, and only visible profiles are found', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seedMember('cia', { visible: false });
+  const browse = (store, changes = {}) => getDocs(query(collection(store, 'members'),
+    where('visible', '==', changes.visible ?? true), limit(changes.limit ?? 50)));
+  const found = await assertSucceeds(browse(db('anna')));
+  assert.deepEqual(found.docs.map((it) => it.id).sort(), ['anna', 'bo']);
+  await assertSucceeds(getDocs(query(collection(db('anna'), 'members'),
+    where('visible', '==', true), where('gender', '==', 'Man'), limit(50))));
+  await assertFails(browse(db('anna'), { visible: false }));
+  await assertFails(browse(db('anna'), { limit: 51 }));
+  await assertFails(getDocs(collection(db('anna'), 'members')));
+  await assertFails(browse(db('cia')));
+  await assertFails(browse(db('dan')));
+  await assertFails(browse(db('anna', false)));
+  await assertFails(browse(nobody()));
+});
+test('a hidden profile can only be seen by its owner and matches', async () => {
+  await seedMember('anna');
+  await seedMember('bo', { visible: false });
+  for (const name of ['members', 'memberPhotos']) {
+    await assertFails(getDoc(doc(db('anna'), `${name}/bo`)));
+    await assertSucceeds(getDoc(doc(db('bo'), `${name}/bo`)));
+    await assertFails(getDoc(doc(nobody(), `${name}/anna`)));
+    await assertFails(getDoc(doc(db('dan'), `${name}/anna`)));
+    await assertSucceeds(getDoc(doc(db('bo'), `${name}/anna`)));
+  }
+  await seedMatch('anna', 'bo');
+  await assertSucceeds(getDoc(doc(db('anna'), 'members/bo')));
+  await assertSucceeds(getDoc(doc(db('anna'), 'memberPhotos/bo')));
+  await seedMatch('anna', 'bo', { closedBy: 'bo' });
+  await assertFails(getDoc(doc(db('anna'), 'members/bo')));
+});
+test('profile and photo can be published together, and only by the owner', async () => {
+  await seed(async (store) => {
+    await setDoc(doc(store, 'birthDates/anna'), { year: 1960, month: 5, day: 12 });
+    await setDoc(doc(store, 'consents/anna'), { version: '1', sensitive: true, acceptedAt: new Date() });
+  });
+  const photo = (changes = {}) => ({ image: 'x'.repeat(1000), updatedAt: serverTimestamp(), ...changes });
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna'), photo()));
+  const store = db('anna');
+  const batch = writeBatch(store);
+  batch.set(doc(store, 'members/anna'), profile());
+  batch.set(doc(store, 'memberPhotos/anna'), photo());
+  await assertSucceeds(batch.commit());
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna'), photo({ image: 'x'.repeat(400001) })));
+  await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna'), photo({ image: '' })));
+  await seedMember('bo');
+  await assertFails(setDoc(doc(db('bo'), 'memberPhotos/anna'), photo()));
+  await assertFails(deleteDoc(doc(db('bo'), 'memberPhotos/anna')));
+  await assertFails(deleteDoc(doc(db('bo'), 'members/anna')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'memberPhotos/anna')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'members/anna')));
+});
+test('nobody can see who has chosen them', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await assertSucceeds(setDoc(doc(db('anna'), 'likes/anna/sent/bo'), like('Love')));
+  await assertSucceeds(getDocs(collection(db('anna'), 'likes/anna/sent')));
+  await assertFails(getDoc(doc(db('bo'), 'likes/anna/sent/bo')));
+  await assertFails(getDocs(collection(db('bo'), 'likes/anna/sent')));
+  await assertFails(getDocs(collectionGroup(db('bo'), 'sent')));
+  await assertFails(setDoc(doc(db('bo'), 'likes/anna/sent/bo'), like('Love')));
+  await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/anna'), like('Love')));
+  await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/dan'), like('Love')));
+  await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/bo'), like('Skip')));
+});
+test('it is only a match when both have chosen each other for the same thing', async () => {
+  const cases = [['Love', 'Love', 'Love'], ['Love', 'Both', 'Love'], ['Both', 'Friendship', 'Friendship'],
+    ['Both', 'Both', 'Both'], ['Love', 'Friendship', null]];
+  for (const [mine, theirs, common] of cases) {
+    await env.clearFirestore();
+    await seedMember('anna');
+    await seedMember('bo');
+    const target = doc(db('anna'), 'matches/anna_bo');
+    await assertSucceeds(setDoc(doc(db('anna'), 'likes/anna/sent/bo'), like(mine)));
+    for (const goal of ['Love', 'Friendship', 'Both']) await assertFails(setDoc(target, newMatch('anna', 'bo', goal, 'anna')));
+    await assertSucceeds(setDoc(doc(db('bo'), 'likes/bo/sent/anna'), like(theirs)));
+    for (const goal of ['Love', 'Friendship', 'Both']) {
+      if (goal !== common) await assertFails(setDoc(target, newMatch('anna', 'bo', goal, 'anna')));
+    }
+    if (common) await assertSucceeds(setDoc(target, newMatch('anna', 'bo', common, 'anna')));
+  }
+});
+test('a match cannot be faked or created by someone else', async () => {
+  for (const uid of ['anna', 'bo', 'cia']) await seedMember(uid);
+  await seed(async (store) => {
+    await setDoc(doc(store, 'likes/anna/sent/bo'), { goal: 'Love', createdAt: new Date() });
+    await setDoc(doc(store, 'likes/bo/sent/anna'), { goal: 'Love', createdAt: new Date() });
+  });
+  const good = newMatch('anna', 'bo', 'Love', 'anna');
+  await assertFails(setDoc(doc(db('cia'), 'matches/anna_bo'), newMatch('anna', 'bo', 'Love')));
+  await assertFails(setDoc(doc(db('anna'), 'matches/bo_anna'), good));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_cia'), good));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_bo'), { ...good, members: ['bo', 'anna'] }));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_bo'), { ...good, members: ['anna', 'bo', 'cia'] }));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_bo'), { ...good, readAt: { bo: serverTimestamp() } }));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_bo'), { ...good, lastText: 'Hej', lastFrom: 'bo' }));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_bo'), { ...good, extra: true }));
+  await assertSucceeds(setDoc(doc(db('anna'), 'matches/anna_bo'), good));
+});
+test('only the two members can find and read their match', async () => {
+  for (const uid of ['anna', 'bo', 'cia']) await seedMember(uid);
+  await seedMatch('anna', 'bo');
+  const mine = (uid) => getDocs(query(collection(db(uid), 'matches'), where('members', 'array-contains', uid)));
+  assert.equal((await assertSucceeds(mine('anna'))).size, 1);
+  assert.equal((await assertSucceeds(mine('bo'))).size, 1);
+  assert.equal((await assertSucceeds(mine('cia'))).size, 0);
+  await assertFails(getDoc(doc(db('cia'), 'matches/anna_bo')));
+  await assertFails(getDocs(collection(db('cia'), 'matches')));
+  await assertFails(getDocs(query(collection(db('cia'), 'matches'), where('members', 'array-contains', 'anna'))));
+});
+const send = (store, matchId, from, text, changes = {}) => {
+  const batch = writeBatch(store);
+  batch.set(doc(collection(store, `matches/${matchId}/messages`)), { from, text, sentAt: serverTimestamp(), ...changes });
+  batch.update(doc(store, `matches/${matchId}`), {
+    lastAt: serverTimestamp(), lastFrom: from, lastText: text.slice(0, 200), [`readAt.${from}`]: serverTimestamp()
+  });
+  return batch.commit();
+};
+test('matched members can write to each other, and nobody else can read it', async () => {
+  for (const uid of ['anna', 'bo', 'cia']) await seedMember(uid);
+  await seedMatch('anna', 'bo');
+  await assertSucceeds(send(db('anna'), 'anna_bo', 'anna', 'Hej Bo!'));
+  await assertSucceeds(send(db('bo'), 'anna_bo', 'bo', 'Hej Anna!'));
+  assert.equal((await assertSucceeds(getDocs(collection(db('bo'), 'matches/anna_bo/messages')))).size, 2);
+  await assertFails(getDocs(collection(db('cia'), 'matches/anna_bo/messages')));
+  await assertFails(getDocs(collectionGroup(db('cia'), 'messages')));
+  await assertFails(send(db('cia'), 'anna_bo', 'cia', 'Hej'));
+  await assertFails(send(db('anna'), 'anna_bo', 'bo', 'Låtsas vara Bo'));
+  const messages = collection(db('anna'), 'matches/anna_bo/messages');
+  await assertFails(addDoc(messages, { from: 'anna', text: '', sentAt: serverTimestamp() }));
+  await assertFails(addDoc(messages, { from: 'anna', text: 'x'.repeat(1001), sentAt: serverTimestamp() }));
+  await assertFails(addDoc(messages, { from: 'anna', text: 'Hej', sentAt: new Date(0) }));
+  await assertFails(addDoc(messages, { from: 'anna', text: 'Hej', sentAt: serverTimestamp(), link: 'x' }));
+});
+test('messages cannot be changed, and not be removed while the match is open', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seedMatch('anna', 'bo');
+  await seed((store) => setDoc(doc(store, 'matches/anna_bo/messages/m1'), { from: 'bo', text: 'Hej', sentAt: new Date() }));
+  for (const uid of ['anna', 'bo']) {
+    await assertFails(updateDoc(doc(db(uid), 'matches/anna_bo/messages/m1'), { text: 'Ändrat' }));
+    await assertFails(deleteDoc(doc(db(uid), 'matches/anna_bo/messages/m1')));
+    await assertFails(deleteDoc(doc(db(uid), 'matches/anna_bo')));
+  }
+});
+test('each member can only mark their own reading', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seedMatch('anna', 'bo');
+  const target = doc(db('anna'), 'matches/anna_bo');
+  await assertSucceeds(updateDoc(target, { 'readAt.anna': serverTimestamp() }));
+  await assertFails(updateDoc(target, { 'readAt.bo': serverTimestamp() }));
+  await assertFails(updateDoc(target, { 'readAt.anna': new Date(0) }));
+  await assertFails(updateDoc(target, { 'readAt.anna': deleteField() }));
+  await assertFails(updateDoc(target, { goal: 'Both' }));
+  await assertFails(updateDoc(target, { members: ['anna', 'cia'] }));
+  await assertFails(updateDoc(target, { lastText: 'Hej', lastFrom: 'bo', lastAt: serverTimestamp() }));
+});
+test('closing a match hides it at once and lets the closer remove everything', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seedMatch('anna', 'bo');
+  await seed((store) => setDoc(doc(store, 'matches/anna_bo/messages/m1'), { from: 'bo', text: 'Hej', sentAt: new Date() }));
+  await assertFails(updateDoc(doc(db('anna'), 'matches/anna_bo'), { closedBy: 'bo' }));
+  await assertSucceeds(updateDoc(doc(db('anna'), 'matches/anna_bo'), { closedBy: 'anna' }));
+  await assertFails(updateDoc(doc(db('bo'), 'matches/anna_bo'), { closedBy: null }));
+  await assertFails(updateDoc(doc(db('anna'), 'matches/anna_bo'), { closedBy: null }));
+  await assertFails(send(db('bo'), 'anna_bo', 'bo', 'Hallå?'));
+  await assertFails(send(db('anna'), 'anna_bo', 'anna', 'Hallå?'));
+  await assertFails(getDocs(collection(db('bo'), 'matches/anna_bo/messages')));
+  await assertFails(deleteDoc(doc(db('bo'), 'matches/anna_bo/messages/m1')));
+  await assertFails(deleteDoc(doc(db('bo'), 'matches/anna_bo')));
+  await assertSucceeds(getDocs(collection(db('anna'), 'matches/anna_bo/messages')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'matches/anna_bo/messages/m1')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'matches/anna_bo')));
+});
+test('a blocked person cannot see, choose or match the one who blocked', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await assertSucceeds(setDoc(doc(db('bo'), 'likes/bo/sent/anna'), like('Love')));
+  await assertFails(setDoc(doc(db('bo'), 'hidden/bo/from/anna'), { createdAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(doc(db('anna'), 'hidden/bo/from/anna'), { createdAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(db('bo'), 'members/anna')));
+  await assertFails(getDoc(doc(db('bo'), 'memberPhotos/anna')));
+  await assertFails(setDoc(doc(db('bo'), 'likes/bo/sent/anna'), like('Both')));
+  await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/bo'), like('Love')));
+  await seed((store) => setDoc(doc(store, 'likes/anna/sent/bo'), { goal: 'Love', createdAt: new Date() }));
+  await assertFails(setDoc(doc(db('bo'), 'matches/anna_bo'), newMatch('anna', 'bo', 'Love', 'bo')));
+  await seedMatch('anna', 'bo');
+  await assertFails(send(db('bo'), 'anna_bo', 'bo', 'Hallå?'));
+  await assertSucceeds(updateDoc(doc(db('bo'), 'matches/anna_bo'), { 'readAt.bo': serverTimestamp() }));
+  await assertSucceeds(getDocs(collection(db('bo'), 'hidden/bo/from')));
+  await assertFails(getDocs(collection(db('anna'), 'hidden/bo/from')));
+  await assertFails(deleteDoc(doc(db('bo'), 'hidden/bo/from/anna')));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'hidden/bo/from/anna')));
+  await assertSucceeds(getDoc(doc(db('bo'), 'members/anna')));
+  await assertSucceeds(send(db('bo'), 'anna_bo', 'bo', 'Hej igen!'));
+});
+const report = (changes = {}) => ({
+  from: 'anna', about: 'bo', aboutName: 'Bo', reason: 'Money', details: 'Bad om pengar.', status: 'new',
+  createdAt: serverTimestamp(), ...changes
+});
+test('reports can be sent by members and only be read by an admin', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seed((store) => setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() }));
+  const sent = await assertSucceeds(addDoc(collection(db('anna'), 'reports'), report()));
+  for (const change of [{ from: 'bo' }, { about: 'anna' }, { reason: 'X' }, { details: 'x'.repeat(1001) },
+    { status: 'closed' }, { createdAt: new Date(0) }, { extra: 1 }]) {
+    await assertFails(addDoc(collection(db('anna'), 'reports'), report(change)));
+  }
+  await assertFails(addDoc(collection(db('dan'), 'reports'), report({ from: 'dan' })));
+  for (const uid of ['anna', 'bo']) {
+    await assertFails(getDoc(doc(db(uid), `reports/${sent.id}`)));
+    await assertFails(getDocs(collection(db(uid), 'reports')));
+    await assertFails(deleteDoc(doc(db(uid), `reports/${sent.id}`)));
+  }
+  await assertSucceeds(getDocs(query(collection(db('jennifer'), 'reports'), where('status', '==', 'new'))));
+  await assertFails(getDocs(collection(db('jennifer', false), 'reports')));
+  const target = doc(db('jennifer'), `reports/${sent.id}`);
+  await assertFails(updateDoc(target, { details: 'Ändrat' }));
+  await assertSucceeds(updateDoc(target, { status: 'closed', handledAt: serverTimestamp() }));
+});
+test('an admin can close an account, and then it cannot do anything', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seedMatch('anna', 'bo');
+  await seed((store) => setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() }));
+  const closing = { reason: 'Bad om pengar', createdAt: serverTimestamp() };
+  await assertFails(setDoc(doc(db('anna'), 'suspended/bo'), closing));
+  await assertFails(setDoc(doc(db('jennifer'), 'suspended/jennifer'), closing));
+  const store = db('jennifer');
+  const batch = writeBatch(store);
+  batch.set(doc(store, 'suspended/bo'), closing);
+  batch.delete(doc(store, 'members/bo'));
+  batch.delete(doc(store, 'memberPhotos/bo'));
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(setDoc(doc(store, 'suspended/bo'), closing));
+  await assertSucceeds(getDoc(doc(db('bo'), 'suspended/bo')));
+  await assertFails(getDoc(doc(db('anna'), 'suspended/bo')));
+  await assertFails(deleteDoc(doc(db('bo'), 'suspended/bo')));
+  await assertFails(setDoc(doc(db('bo'), 'members/bo'), profile()));
+  await assertFails(send(db('bo'), 'anna_bo', 'bo', 'Hej'));
+  await assertFails(setDoc(doc(db('bo'), 'likes/bo/sent/anna'), like('Love')));
+  await assertFails(getDoc(doc(db('bo'), 'members/anna')));
+});
+test('nobody can make themselves an admin', async () => {
+  await seedMember('anna');
+  await assertFails(setDoc(doc(db('anna'), 'admins/anna'), { addedAt: serverTimestamp() }));
+  await seed((store) => setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() }));
+  await assertFails(setDoc(doc(db('jennifer'), 'admins/anna'), { addedAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(db('anna'), 'admins/jennifer')));
+  await assertSucceeds(getDoc(doc(db('anna'), 'admins/anna')));
+});
+test('a member who leaves can remove everything of their own', async () => {
+  await seedMember('anna');
+  await seedMember('bo');
+  await seedMatch('anna', 'bo');
+  await seed(async (store) => {
+    await setDoc(doc(store, 'likes/anna/sent/bo'), { goal: 'Love', createdAt: new Date() });
+    await setDoc(doc(store, 'hidden/cia/from/anna'), { createdAt: new Date() });
+    await setDoc(doc(store, 'matches/anna_bo/messages/m1'), { from: 'bo', text: 'Hej', sentAt: new Date() });
+  });
+  const mine = db('anna');
+  await assertSucceeds(updateDoc(doc(mine, 'matches/anna_bo'), { closedBy: 'anna' }));
+  for (const path of ['matches/anna_bo/messages/m1', 'matches/anna_bo', 'likes/anna/sent/bo', 'hidden/cia/from/anna',
+    'memberPhotos/anna', 'members/anna', 'consents/anna', 'birthDates/anna']) {
+    await assertSucceeds(deleteDoc(doc(mine, path)));
+  }
+});

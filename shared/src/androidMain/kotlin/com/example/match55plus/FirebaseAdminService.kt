@@ -1,0 +1,66 @@
+package com.example.match55plus
+
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
+import kotlinx.coroutines.tasks.await
+
+// Läser och hanterar anmälningar. Reglerna släpper bara in den som finns under admins i Firestore.
+class FirebaseAdminService : AdminService {
+
+    private val database get() = FirebaseFirestore.getInstance()
+
+    private fun reportDoc(report: MemberReport) = database.collection("reports").document(report.id)
+    private fun suspendedDoc(report: MemberReport) = database.collection("suspended").document(report.aboutId)
+
+    override suspend fun loadReports(): List<MemberReport> = firebaseCall {
+        database.collection("reports").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+            .get(Source.SERVER).await().documents.mapNotNull { toReport(it) }
+    }
+
+    override suspend fun closeReport(report: MemberReport) = handle(report, "closed")
+
+    override suspend fun suspendMember(report: MemberReport) = handle(report, "suspended") {
+        it.set(
+            suspendedDoc(report),
+            mapOf("reason" to report.reason.label, "createdAt" to FieldValue.serverTimestamp())
+        )
+        it.delete(database.collection("members").document(report.aboutId))
+        it.delete(database.collection("memberPhotos").document(report.aboutId))
+    }
+
+    override suspend fun liftSuspension(report: MemberReport) = handle(report, "closed") {
+        it.delete(suspendedDoc(report))
+    }
+
+    // Ändrar anmälan och det som hör till på en gång
+    private suspend fun handle(report: MemberReport, status: String, change: (Transaction) -> Unit = {}) = firebaseCall {
+        database.runTransaction { transaction ->
+            change(transaction)
+            transaction.update(
+                reportDoc(report), mapOf("status" to status, "handledAt" to FieldValue.serverTimestamp())
+            )
+            true
+        }.await()
+        Unit
+    }
+
+    private fun toReport(doc: DocumentSnapshot): MemberReport? {
+        return MemberReport(
+            id = doc.id,
+            aboutId = doc.getString("about") ?: return null,
+            aboutName = doc.getString("aboutName").orEmpty(),
+            reason = ReportReason.entries.find { it.name == doc.getString("reason") } ?: ReportReason.Other,
+            details = doc.getString("details").orEmpty(),
+            createdAt = doc.instant("createdAt") ?: return null,
+            status = when (doc.getString("status")) {
+                "closed" -> ReportStatus.Closed
+                "suspended" -> ReportStatus.Suspended
+                else -> ReportStatus.New
+            }
+        )
+    }
+}

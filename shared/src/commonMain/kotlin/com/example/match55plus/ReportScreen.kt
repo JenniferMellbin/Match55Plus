@@ -20,19 +20,54 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 
-// Skärmen där man anmäler någon och kan blockera personen samtidigt
+// Så lång får beskrivningen i en anmälan vara
+private const val MAX_REPORT_LENGTH = 1000
+
+// Skärmen där man anmäler någon och kan blockera personen samtidigt.
+// onSend skickar anmälan och kastar ett fel om den inte kom fram.
 @Composable
 internal fun ReportScreen(
-    profile: ExampleProfile,
+    profile: Person,
+    onSend: suspend (ReportReason, String) -> Unit,
     onBack: () -> Unit,
     onBlock: () -> Unit,
     onDone: () -> Unit
 ) {
     var reason by remember { mutableStateOf<ReportReason?>(null) }
     var alsoBlock by remember { mutableStateOf(true) }
-    var error by remember { mutableStateOf(false) }
+    var details by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
     var sent by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    // Skickar anmälan. Blockeringen görs först när anmälan har kommit fram.
+    fun send() {
+        val chosen = reason
+        if (sending) return
+        if (chosen == null) {
+            error = "Välj vad som har hänt först."
+            return
+        }
+        sending = true
+        error = ""
+        scope.launch {
+            try {
+                onSend(chosen, details)
+                if (alsoBlock) onBlock()
+                sent = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Anmälan kunde inte skickas. Kontrollera anslutningen och försök igen."
+            } finally {
+                sending = false
+            }
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
@@ -67,10 +102,26 @@ internal fun ReportScreen(
                 ReportReason.entries.forEach { option ->
                     ReasonOption(option.label, selected = reason == option) {
                         reason = option
-                        error = false
+                        error = ""
                     }
                 }
             }
+            Spacer(Modifier.height(16.dp))
+            OutlinedTextField(
+                value = details,
+                onValueChange = { if (it.length <= MAX_REPORT_LENGTH) details = it },
+                enabled = !sending,
+                label = { Text("Vill du berätta mer? (valfritt)") },
+                minLines = 3,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = Cream, unfocusedTextColor = Cream,
+                    focusedLabelColor = RoseGold, unfocusedLabelColor = DustyRose,
+                    focusedBorderColor = RoseGold, unfocusedBorderColor = DustyRose.copy(alpha = 0.6f),
+                    cursorColor = RoseGold
+                )
+            )
             Spacer(Modifier.height(8.dp))
 
             Row(
@@ -92,22 +143,15 @@ internal fun ReportScreen(
                 Text("Blockera ${profile.name} också", color = Cream, fontSize = 17.sp)
             }
 
-            if (error) {
+            if (error.isNotEmpty()) {
                 Text(
-                    "Välj vad som har hänt först.",
-                    color = Color(0xFFFFAAAA), fontSize = 16.sp,
+                    error,
+                    color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp,
                     modifier = Modifier.padding(vertical = 8.dp)
                 )
             }
             Spacer(Modifier.height(8.dp))
-            ReportButton("Skicka anmälan") {
-                if (reason == null) {
-                    error = true
-                } else {
-                    if (alsoBlock) onBlock()
-                    sent = true
-                }
-            }
+            ReportButton(if (sending) "Skickar…" else "Skicka anmälan") { send() }
         }
     }
 }
@@ -144,7 +188,7 @@ private fun ReasonOption(label: String, selected: Boolean, onClick: () -> Unit) 
 // Tack efter anmälan, med ett råd när det gäller pengar eller hot
 @Composable
 private fun ReportThanks(
-    profile: ExampleProfile,
+    profile: Person,
     reason: ReportReason?,
     blocked: Boolean,
     onDone: () -> Unit
@@ -175,7 +219,11 @@ private fun ReportThanks(
             }
         }
         Text(
-            "Det här är en exempelprofil, så anmälan har inte skickats till någon.",
+            if (profile.isExample) {
+                "Det här är en exempelprofil, så anmälan har inte skickats till någon."
+            } else {
+                "Vi läser alla anmälningar och kan stänga av konton som bryter mot reglerna."
+            },
             color = DustyRose, fontSize = 16.sp, lineHeight = 23.sp
         )
         ReportButton("Klar", onDone)

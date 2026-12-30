@@ -56,7 +56,7 @@ class DiscoveryStoreTest {
         store.choose(maria, RelationshipGoal.Friendship)
         store.choose(goran, RelationshipGoal.Love)
         store.unmatch(goran)
-        assertTrue(store.canStartOver)
+        assertTrue(store.canStartOver())
         store.startOver()
 
         // Överhoppade och de som inte valde dig kommer tillbaka
@@ -65,6 +65,46 @@ class DiscoveryStoreTest {
         // Matchningen ligger kvar och den avmatchade kommer inte tillbaka
         assertEquals(listOf(second), store.matches.map { it.profile })
         assertTrue(store.hasChosen(goran))
-        assertFalse(store.canStartOver)
+        assertFalse(store.canStartOver())
+    }
+
+    // En riktig medlem, till skillnad från exempelpersonerna
+    private fun member(id: String) = first.copy(id = id, name = "Anna", example = null)
+
+    @Test
+    fun choicesOfMembersWaitUntilTheyHaveArrived() {
+        val store = DiscoveryStore()
+        store.choose(first, RelationshipGoal.Love)
+        assertNull(store.choose(member("a"), RelationshipGoal.Love))
+        assertEquals(listOf("a"), store.unsentChoices.map { it.id })
+
+        // Det som inte kom fram finns kvar efter en omstart
+        val after = DiscoveryStore()
+        after.restore(store.savedChoices())
+        after.markAsSent(after.unsentChoices.single())
+        assertTrue(after.unsentChoices.isEmpty())
+        assertTrue(after.hasChosen(member("a")))
+    }
+
+    @Test
+    fun matchedMembersStayWhenStartingOver() {
+        val store = DiscoveryStore()
+        listOf("a", "b", "c").forEach { store.choose(member(it), RelationshipGoal.Both) }
+        store.unmatch(member("c"))
+        store.startOver(matchedMembers = setOf("a"))
+        assertTrue(store.hasChosen(member("a")))
+        assertFalse(store.hasChosen(member("b")))
+        assertTrue(store.hasUnmatched("c"))
+    }
+
+    @Test
+    fun oldestSkippedAreForgottenFirst() {
+        val store = DiscoveryStore()
+        store.choose(member("vald"), RelationshipGoal.Love)
+        repeat(MAX_SAVED_CHOICES) { store.choose(member("hoppad$it"), null) }
+        val saved = store.savedChoices().map { it.id }
+        assertEquals(MAX_SAVED_CHOICES, saved.size)
+        assertTrue("vald" in saved)
+        assertFalse("hoppad0" in saved)
     }
 }

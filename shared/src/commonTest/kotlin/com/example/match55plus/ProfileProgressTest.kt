@@ -9,7 +9,8 @@ class ProfileProgressTest {
         city = "Malmö",
         introduction = "Jag tycker om morgonpromenader.",
         interests = "Resor, Djur",
-        photoBase64 = "bild"
+        photoBase64 = "bild",
+        gender = Gender.Woman
     )
 
     @Test
@@ -26,7 +27,9 @@ class ProfileProgressTest {
     @Test
     fun onlyTheEmptyPartIsMissing() {
         assertEquals(listOf(ProfileStep.Photo), complete.copy(photoBase64 = null).missingSteps())
+        assertEquals(listOf(ProfileStep.Gender), complete.copy(gender = null).missingSteps())
         assertEquals(listOf(ProfileStep.City), complete.copy(city = "").missingSteps())
+        assertEquals(emptyList(), complete.copy(city = "", county = "Skåne").missingSteps())
         assertEquals(listOf(ProfileStep.Introduction), complete.copy(introduction = "").missingSteps())
         assertEquals(listOf(ProfileStep.Interests), complete.copy(interests = "").missingSteps())
     }

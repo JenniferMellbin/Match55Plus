@@ -13,6 +13,8 @@ before(async () => {
     projectId: 'demo-match55plus',
     firestore: { rules: await readFile(new URL('../firestore.rules', import.meta.url), 'utf8') }
   });
+  // Data från en tidigare körning får inte påverka testerna
+  await env.clearFirestore();
 });
 after(async () => { await env?.cleanup(); });
 const owner = () => env.authenticatedContext('alice', { email_verified: true });
@@ -21,6 +23,8 @@ test('verified owner can write and read private profile', async () => {
   const target = doc(owner().firestore(), 'privateProfiles/alice');
   await assertSucceeds(setDoc(target, profile({ photoPath: "privateProfilePhotos/alice/sample.jpg" })));
   await assertSucceeds(getDoc(target));
+  await assertSucceeds(setDoc(target, profile({ gender: 'Woman', county: 'Skåne' })));
+  await assertSucceeds(setDoc(target, profile({ gender: null })));
 });
 test('other accounts, unverified accounts and anonymous visitors are denied', async () => {
   for (const context of [env.authenticatedContext('bob', { email_verified: true }),
@@ -36,7 +40,7 @@ test('private profiles cannot be listed', async () => {
 test('reject invalid fields, oversized text and another accounts photo path', async () => {
   for (const change of [{ displayName: '' }, { displayName: 'x'.repeat(51) },
     { introduction: 'x'.repeat(501) }, { goal: 'Invalid' }, { admin: true },
-    { photoPath: 'privateProfilePhotos/bob/test.jpg' }, { updatedAt: null }]) {
+    { photoPath: 'privateProfilePhotos/bob/test.jpg' }, { updatedAt: null }, { gender: 'X' }, { county: 'x'.repeat(41) }]) {
     await assertFails(setDoc(doc(owner().firestore(), 'privateProfiles/alice'), profile(change)));
   }
 });
@@ -86,7 +90,8 @@ test('only the verified owner can read and change saved choices', async () => {
   await assertSucceeds(setDoc(own, activity({ seeking: 'Women' })));
   await assertFails(setDoc(own, activity({ seeking: 'Invalid' })));
   await assertSucceeds(setDoc(own, activity({ goal: 'Love', minAge: 60, maxAge: 75 })));
-  for (const change of [{ goal: 'Invalid' }, { minAge: 54 }, { maxAge: 101 }, { minAge: 80, maxAge: 70 }, { minAge: '60' }]) {
+  await assertSucceeds(setDoc(own, activity({ county: 'Skåne', blocked: ['Eva', { id: 'bo', name: 'Bo' }] })));
+  for (const change of [{ goal: 'Invalid' }, { minAge: 54 }, { maxAge: 101 }, { minAge: 80, maxAge: 70 }, { minAge: '60' }, { county: 5 }]) {
     await assertFails(setDoc(own, activity(change)));
   }
   for (const context of [env.authenticatedContext('bob', { email_verified: true }),

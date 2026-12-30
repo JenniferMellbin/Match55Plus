@@ -1,7 +1,6 @@
 package com.example.match55plus
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +16,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -26,28 +24,30 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.painterResource
 
-// Samtalet med en matchning
+// Samtalet med en matchning. onSend svarar om meddelandet togs emot.
 @Composable
 internal fun ChatScreen(
-    match: ExampleMatch,
-    store: ChatStore,
+    match: Match,
+    messages: List<ChatMessage>,
+    sendFailed: Boolean,
+    onSend: (String) -> Boolean,
+    onRead: () -> Unit,
     onBack: () -> Unit,
     onUnmatch: () -> Unit,
     onBlock: () -> Unit,
     onReport: () -> Unit
 ) {
     val profile = match.profile
-    val messages = store.messagesWith(profile.name)
     val listState = rememberLazyListState()
 
     var text by remember { mutableStateOf("") }
     var showProfile by remember { mutableStateOf(false) }
     var showSafety by remember { mutableStateOf(false) }
 
-    // Öppnade samtal räknas som lästa
-    LaunchedEffect(profile.name) { store.markAsRead(profile.name) }
+    // Det som syns i ett öppet samtal räknas som läst
+    val currentOnRead by rememberUpdatedState(onRead)
+    LaunchedEffect(profile.id, messages.size) { currentOnRead() }
 
     // Rullar ner till det senaste meddelandet
     LaunchedEffect(messages.size) {
@@ -74,17 +74,15 @@ internal fun ChatScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    painterResource(profile.photos.first()),
+                PersonPhoto(
+                    profile,
                     contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
                     modifier = Modifier.size(52.dp).clip(CircleShape)
                         .border(2.dp, RoseGold, CircleShape)
                 )
                 Column {
                     Text(
-                        "${profile.name}, ${profile.age}",
+                        profile.nameAndAge,
                         color = Cream, fontSize = 20.sp, fontFamily = FontFamily.Serif,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
@@ -118,18 +116,34 @@ internal fun ChatScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        "${profile.name} är en exempelprofil. Meddelandet skickas inte till någon riktig person.",
+                        if (profile.isExample) {
+                            "${profile.name} är en exempelprofil. Meddelandet skickas inte till någon riktig person."
+                        } else {
+                            "Skicka aldrig pengar till någon du inte har träffat. Tryck på Mer om något inte känns rätt."
+                        },
                         color = DustyRose, fontSize = 15.sp, lineHeight = 22.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                     )
                 }
             }
-            items(messages) { message -> MessageBubble(message) }
+            items(messages) { message -> MessageBubble(message, isExample = profile.isExample) }
         }
 
         HorizontalDivider(color = RoseGold.copy(alpha = 0.2f))
-        Row(
+        if (sendFailed) {
+            Text(
+                "Meddelandet kom inte fram. Kontrollera anslutningen och försök igen.",
+                color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
+            )
+        }
+        if (profile.hasLeft) {
+            Text(
+                "Det går inte att skriva till den här personen längre.",
+                color = DustyRose, fontSize = 16.sp, modifier = Modifier.padding(20.dp)
+            )
+        } else Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -155,7 +169,7 @@ internal fun ChatScreen(
                 )
             )
             Button(
-                onClick = { if (store.send(profile.name, text)) text = "" },
+                onClick = { if (onSend(text)) text = "" },
                 modifier = Modifier.heightIn(min = 56.dp),
                 shape = RoundedCornerShape(18.dp),
                 contentPadding = PaddingValues(horizontal = 20.dp),
@@ -185,8 +199,14 @@ internal fun ChatScreen(
 
 // Egna meddelanden visas till höger och den andras till vänster
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(message: ChatMessage, isExample: Boolean) {
     val fromMe = message.fromMe
+    val status = when {
+        message.pending -> "Skickas…"
+        fromMe -> "Skickat"
+        isExample -> "Exempelmeddelande"
+        else -> null
+    }
     Column(
         Modifier.fillMaxWidth().padding(
             start = if (fromMe) 48.dp else 0.dp,
@@ -211,7 +231,7 @@ private fun MessageBubble(message: ChatMessage) {
             )
         }
         Text(
-            "${message.timeLabel} · ${if (fromMe) "Skickat" else "Exempelmeddelande"}",
+            listOfNotNull(message.timeLabel(), status).joinToString(" · "),
             color = DustyRose, fontSize = 15.sp
         )
     }

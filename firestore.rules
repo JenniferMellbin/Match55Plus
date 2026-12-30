@@ -33,7 +33,7 @@ service cloud.firestore {
       allow get, delete: if owner(uid);
       allow create, update: if owner(uid)
         && request.resource.data.keys().hasAll(['choices', 'blocked', 'updatedAt'])
-        && request.resource.data.keys().hasOnly(['choices', 'blocked', 'seeking', 'goal', 'minAge', 'maxAge', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['choices', 'blocked', 'seeking', 'goal', 'minAge', 'maxAge', 'county', 'updatedAt'])
         && request.resource.data.choices is list && request.resource.data.choices.size() <= 500
         && request.resource.data.blocked is list && request.resource.data.blocked.size() <= 500
         && request.resource.data.get('seeking', 'Both') in ['Women', 'Men', 'Both']
@@ -41,6 +41,7 @@ service cloud.firestore {
         && request.resource.data.get('minAge', 55) is int && request.resource.data.get('minAge', 55) >= 55
         && request.resource.data.get('maxAge', 85) is int && request.resource.data.get('maxAge', 85) <= 100
         && request.resource.data.get('minAge', 55) <= request.resource.data.get('maxAge', 85)
+        && request.resource.data.get('county', '') is string && request.resource.data.get('county', '').size() <= 40
         && request.resource.data.updatedAt == request.time;
     }
     // Private example chats. Only the owner can read or change them.
@@ -56,7 +57,9 @@ service cloud.firestore {
       allow get, delete: if owner(uid);
       allow create, update: if owner(uid)
         && request.resource.data.keys().hasAll(['displayName', 'city', 'introduction', 'interests', 'goal', 'photoPath', 'updatedAt'])
-        && request.resource.data.keys().hasOnly(['displayName', 'city', 'introduction', 'interests', 'goal', 'photoPath', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'city', 'introduction', 'interests', 'goal', 'photoPath', 'updatedAt', 'gender', 'county'])
+        && request.resource.data.get('gender', null) in [null, 'Woman', 'Man', 'Other']
+        && request.resource.data.get('county', '') is string && request.resource.data.get('county', '').size() <= 40
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() > 0
         && request.resource.data.displayName.size() <= 50
@@ -68,6 +71,235 @@ service cloud.firestore {
           || (request.resource.data.photoPath is string
             && request.resource.data.photoPath.matches('privateProfilePhotos/' + uid + '/[a-zA-Z0-9-]+[.]jpg')))
         && request.resource.data.updatedAt == request.time;
+    }
+
+    // ---------------------------------------------------------------------
+    // Real members. Everything below is shared between two or more people.
+    // ---------------------------------------------------------------------
+
+    function me() {
+      return request.auth.uid;
+    }
+    function signedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    // A member has a public profile document. It can't be created without a
+    // verified email, a birth date, a consent and an account in good standing.
+    function isMember() {
+      return signedIn() && exists(/databases/$(database)/documents/members/$(me()));
+    }
+    // Admins are added by hand in the Firebase console.
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/admins/$(me()));
+    }
+    // True when uid has blocked other.
+    function hasBlocked(uid, other) {
+      return exists(/databases/$(database)/documents/hidden/$(other)/from/$(uid));
+    }
+    // Two members always share one match, whoever chose first.
+    function pairId(a, b) {
+      return a < b ? a + '_' + b : b + '_' + a;
+    }
+    function isMatchedWith(uid) {
+      return get(/databases/$(database)/documents/matches/$(pairId(me(), uid))).data.closedBy == null;
+    }
+    // Visible to me: in Discover, or because we already have a match.
+    function canSee(uid) {
+      return isMember() && !hasBlocked(uid, me())
+        && (get(/databases/$(database)/documents/members/$(uid)).data.visible == true || isMatchedWith(uid));
+    }
+
+    // Right age today, or off by one around the birthday and new year.
+    function validAge(uid, age) {
+      let year = get(/databases/$(database)/documents/birthDates/$(uid)).data.year;
+      return age is int && age >= 55
+        && (age == request.time.year() - year || age == request.time.year() - year - 1);
+    }
+    function validMember(uid) {
+      let data = request.resource.data;
+      let fields = ['displayName', 'age', 'gender', 'city', 'county', 'introduction', 'interests', 'goal', 'photoId', 'visible', 'updatedAt'];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.displayName is string && data.displayName.size() > 0 && data.displayName.size() <= 50
+        && data.gender in ['Woman', 'Man', 'Other']
+        && data.city is string && data.city.size() <= 80
+        && data.county is string && data.county.size() <= 40
+        && data.introduction is string && data.introduction.size() <= 500
+        && data.interests is string && data.interests.size() <= 200
+        && data.goal in ['Love', 'Friendship', 'Both']
+        && data.photoId is string && data.photoId.size() <= 40
+        && data.visible is bool
+        && data.updatedAt == request.time
+        && validAge(uid, data.age);
+    }
+    // The public profile: what other members see. Never an email or birth date.
+    match /members/{uid} {
+      allow get: if (signedIn() && me() == uid) || canSee(uid) || isAdmin();
+      // Members who hide their own profile can't browse others.
+      allow list: if isMember()
+        && get(/databases/$(database)/documents/members/$(me())).data.visible == true
+        && resource.data.visible == true
+        && request.query.limit <= 50;
+      allow create, update: if signedIn() && me() == uid && validMember(uid)
+        && get(/databases/$(database)/documents/consents/$(uid)).data.sensitive == true
+        && !exists(/databases/$(database)/documents/suspended/$(uid));
+      allow delete: if (signedIn() && me() == uid) || isAdmin();
+    }
+    // The photo is separate, so that lists stay small. A resized JPEG as base64.
+    match /memberPhotos/{uid} {
+      allow get: if (signedIn() && me() == uid) || canSee(uid) || isAdmin();
+      allow create, update: if signedIn() && me() == uid
+        && existsAfter(/databases/$(database)/documents/members/$(uid))
+        && request.resource.data.keys().hasAll(['image', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['image', 'updatedAt'])
+        && request.resource.data.image is string
+        && request.resource.data.image.size() > 0 && request.resource.data.image.size() <= 400000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if (signedIn() && me() == uid) || isAdmin();
+    }
+    // The explicit consent that is needed before anything is shown to others.
+    match /consents/{uid} {
+      allow get, delete: if owner(uid);
+      allow create, update: if owner(uid)
+        && request.resource.data.keys().hasAll(['version', 'sensitive', 'acceptedAt'])
+        && request.resource.data.keys().hasOnly(['version', 'sensitive', 'acceptedAt'])
+        && request.resource.data.version is string
+        && request.resource.data.version.size() > 0 && request.resource.data.version.size() <= 40
+        && request.resource.data.sensitive == true
+        && request.resource.data.acceptedAt == request.time;
+    }
+
+    // Who I have chosen. Nobody else can read it, not even the person I chose.
+    match /likes/{uid}/sent/{other} {
+      allow get, list, delete: if owner(uid);
+      allow create, update: if isMember() && me() == uid && uid != other
+        && request.resource.data.keys().hasAll(['goal', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['goal', 'createdAt'])
+        && request.resource.data.goal in ['Love', 'Friendship', 'Both']
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/members/$(other))
+        && !hasBlocked(uid, other) && !hasBlocked(other, uid);
+    }
+
+    // What two choices have in common, or null when it isn't a match.
+    function commonGoal(a, b) {
+      return a == b ? a : (a == 'Both' ? b : (b == 'Both' ? a : null));
+    }
+    function goalOf(uid, other) {
+      return get(/databases/$(database)/documents/likes/$(uid)/sent/$(other)).data.goal;
+    }
+    // A match can only be created when both have chosen each other for the same thing.
+    function validNewMatch(matchId) {
+      let data = request.resource.data;
+      let fields = ['members', 'goal', 'createdAt', 'lastAt', 'lastFrom', 'lastText', 'readAt', 'closedBy'];
+      let a = data.members[0];
+      let b = data.members[1];
+      return data.keys().hasAll(fields) && data.keys().hasOnly(fields)
+        && data.members.size() == 2 && a < b && matchId == a + '_' + b && me() in data.members
+        && data.goal in ['Love', 'Friendship', 'Both']
+        && data.goal == commonGoal(goalOf(a, b), goalOf(b, a))
+        && data.createdAt == request.time && data.lastAt == request.time
+        && data.lastFrom == null && data.lastText == null && data.closedBy == null
+        && data.readAt.keys().hasOnly([me()])
+        && (!(me() in data.readAt) || data.readAt[me()] == request.time)
+        && !hasBlocked(a, b) && !hasBlocked(b, a);
+    }
+    function changedKeys() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+    // Each member may only set their own read time, and only to now.
+    function onlyMyReadTime() {
+      let before = resource.data.readAt;
+      let after = request.resource.data.readAt;
+      let changed = after.diff(before).affectedKeys();
+      return changed.hasOnly([me()]) && (!changed.hasAny([me()]) || after[me()] == request.time);
+    }
+    function isSending() {
+      return changedKeys().hasOnly(['lastAt', 'lastFrom', 'lastText', 'readAt'])
+        && request.resource.data.lastFrom == me()
+        && request.resource.data.lastAt == request.time
+        && request.resource.data.lastText is string
+        && request.resource.data.lastText.size() > 0 && request.resource.data.lastText.size() <= 200
+        && onlyMyReadTime();
+    }
+    // Someone who has been blocked can't write any more, but doesn't get to know why.
+    function canWriteTo(members) {
+      return !hasBlocked(members[0] == me() ? members[1] : members[0], me());
+    }
+    function isReading() {
+      return changedKeys().hasOnly(['readAt']) && onlyMyReadTime();
+    }
+    function isClosing() {
+      return changedKeys().hasOnly(['closedBy']) && request.resource.data.closedBy == me();
+    }
+    match /matches/{matchId} {
+      allow get, list: if signedIn() && me() in resource.data.members;
+      allow create: if isMember() && validNewMatch(matchId);
+      allow update: if signedIn() && me() in resource.data.members && resource.data.closedBy == null
+        && (isClosing() || (isMember() && (isReading() || (isSending() && canWriteTo(resource.data.members)))));
+      // Closing hides the match for both. After that the messages and the match are removed.
+      allow delete: if signedIn() && me() in resource.data.members && resource.data.closedBy == me();
+
+      match /messages/{messageId} {
+        function chat() {
+          return get(/databases/$(database)/documents/matches/$(matchId)).data;
+        }
+        allow get, list: if signedIn() && me() in chat().members
+          && (chat().closedBy == null || chat().closedBy == me());
+        allow create: if isMember() && me() in chat().members && chat().closedBy == null
+          && canWriteTo(chat().members)
+          && request.resource.data.keys().hasAll(['from', 'text', 'sentAt'])
+          && request.resource.data.keys().hasOnly(['from', 'text', 'sentAt'])
+          && request.resource.data.from == me()
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+          && request.resource.data.sentAt == request.time;
+        allow delete: if signedIn() && me() in chat().members && chat().closedBy == me();
+      }
+    }
+
+    // A block. The app uses the list to hide the blocker, and never says why.
+    match /hidden/{viewer}/from/{blocker} {
+      allow get: if signedIn() && (me() == viewer || me() == blocker);
+      allow list: if signedIn() && me() == viewer;
+      allow create: if owner(blocker) && viewer != blocker
+        && request.resource.data.keys().hasAll(['createdAt'])
+        && request.resource.data.keys().hasOnly(['createdAt'])
+        && request.resource.data.createdAt == request.time;
+      allow delete: if owner(blocker);
+    }
+
+    // Reports can be sent by members but only be read and handled by an admin.
+    match /reports/{reportId} {
+      allow create: if isMember()
+        && request.resource.data.keys().hasAll(['from', 'about', 'aboutName', 'reason', 'details', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['from', 'about', 'aboutName', 'reason', 'details', 'status', 'createdAt'])
+        && request.resource.data.from == me()
+        && request.resource.data.about is string && request.resource.data.about != me()
+        && request.resource.data.about.size() > 0 && request.resource.data.about.size() <= 128
+        && request.resource.data.aboutName is string && request.resource.data.aboutName.size() <= 50
+        && request.resource.data.reason in ['FakeProfile', 'Money', 'Threat', 'Pictures', 'Underage', 'Other']
+        && request.resource.data.details is string && request.resource.data.details.size() <= 1000
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
+      allow get, list, delete: if isAdmin();
+      allow update: if isAdmin()
+        && changedKeys().hasOnly(['status', 'handledAt'])
+        && request.resource.data.status in ['closed', 'suspended']
+        && request.resource.data.handledAt == request.time;
+    }
+    // A closed account. The member can see that it is closed, but not change it.
+    match /suspended/{uid} {
+      allow get: if owner(uid) || isAdmin();
+      allow list, delete: if isAdmin();
+      allow create, update: if isAdmin() && me() != uid
+        && request.resource.data.keys().hasAll(['reason', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['reason', 'createdAt'])
+        && request.resource.data.reason is string && request.resource.data.reason.size() <= 200
+        && request.resource.data.createdAt == request.time;
+    }
+    // Only used to show the admin page. Written by hand in the Firebase console.
+    match /admins/{uid} {
+      allow get: if owner(uid);
     }
   }
 }

@@ -1,6 +1,5 @@
 package com.example.match55plus
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -10,18 +9,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.painterResource
 
 // Ett samtal i listan med förhandsvisning av det senaste meddelandet.
 // Hela raden går att trycka på.
 @Composable
 internal fun ConversationRow(
-    match: ExampleMatch,
+    match: Match,
     lastMessage: ChatMessage,
     status: ChatStatus,
     onClick: () -> Unit
@@ -34,22 +31,22 @@ internal fun ConversationRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Image(
-                painterResource(match.profile.photos.first()),
+            PersonPhoto(
+                match.profile,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
                 modifier = Modifier.size(74.dp).clip(CircleShape)
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        match.profile.name,
+                        if (match.profile.isExample) "${match.profile.name} (exempel)" else match.profile.name,
                         color = Cream, fontSize = 20.sp,
                         fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(lastMessage.timeLabel, color = DustyRose, fontSize = 15.sp)
+                    Text(lastMessage.timeLabel(), color = DustyRose, fontSize = 15.sp)
                 }
 
                 // En rad av meddelandet. Resten ersätts med tre punkter.

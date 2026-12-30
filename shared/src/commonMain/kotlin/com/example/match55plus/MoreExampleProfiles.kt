@@ -86,5 +86,8 @@ private val moreExampleProfiles = listOf(
     )
 )
 
+// Visas exempelpersonerna i Upptäck? Ändra till false innan appen släpps.
+internal const val SHOW_EXAMPLE_PROFILES = true
+
 // Alla exempelprofiler i den ordning de visas i Upptäck
 internal val exampleProfiles = firstExampleProfiles + moreExampleProfiles

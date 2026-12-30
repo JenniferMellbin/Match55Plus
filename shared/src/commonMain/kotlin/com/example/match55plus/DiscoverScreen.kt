@@ -2,7 +2,6 @@
 package com.example.match55plus
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,7 +18,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -27,8 +25,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.painterResource
 import match55plus.shared.generated.resources.Res
 import match55plus.shared.generated.resources.profile_eva_1
 import match55plus.shared.generated.resources.profile_eva_2
@@ -43,20 +39,6 @@ import match55plus.shared.generated.resources.profile_anders_1
 import match55plus.shared.generated.resources.profile_anders_2
 import match55plus.shared.generated.resources.profile_anders_3
 import kotlin.math.abs
-
-internal data class ExampleProfile(
-    val name: String,
-    val age: Int,
-    val city: String,
-    val about: String,
-    val interests: String,
-    val goal: RelationshipGoal,
-    val photos: List<DrawableResource>,
-
-    // Exempelpersonens eget val: vänskap, kärlek, båda eller null om hen inte valde dig
-    val likesYouFor: RelationshipGoal?,
-    val gender: Gender
-)
 
 // De första exempelprofilerna. Resten finns i MoreExampleProfiles.kt.
 internal val firstExampleProfiles = listOf(
@@ -117,44 +99,52 @@ internal val firstExampleProfiles = listOf(
 // Visar en profil i taget. Användaren kan hoppa över eller välja vänskap eller kärlek.
 @Composable
 internal fun DiscoverScreen(
+    people: List<Person>,
     store: DiscoveryStore,
     safety: SafetyStore,
+    members: MemberStore,
+    hasMatches: Boolean,
     search: SearchPreferences,
     onSearchChange: (SearchPreferences) -> Unit,
-    onMatch: (ExampleMatch) -> Unit,
+    onChoose: (Person, RelationshipGoal?) -> Unit,
     onShowMatches: () -> Unit,
-    onReport: (ExampleProfile) -> Unit
+    onShowVisibility: () -> Unit,
+    onBlock: (Person) -> Unit,
+    onReport: (Person) -> Unit
 ) {
 
     var showFilters by remember { mutableStateOf(false) }
 
-    // Profiler som matchar sökfiltret och som du inte har valt än
-    val filteredProfiles = exampleProfiles.filter { profile ->
-        search.matches(profile.age, profile.gender, profile.goal) &&
-                !store.hasChosen(profile) && !safety.isBlocked(profile)
-    }
+    // Alla som du inte har valt än, och de av dem som passar in på det du söker
+    val remaining = people.filter { !store.hasChosen(it) && !safety.isBlocked(it) }
+    val filteredProfiles = remaining.filter { search.matches(it) }
 
     // Den första i listan visas. När du väljer försvinner den och nästa kommer fram.
     val profile = filteredProfiles.firstOrNull()
-    val profileName = profile?.name
+    val profileId = profile?.id
 
-    var photoIndex by remember(profileName, search) {
+    // Nästa bild hämtas i förväg, så att den syns direkt
+    val photos = LocalMemberPhotos.current
+    val nextProfile = filteredProfiles.getOrNull(1)
+    LaunchedEffect(nextProfile?.id) { nextProfile?.let { photos?.request(it) } }
+
+    var photoIndex by remember(profileId, search) {
         mutableIntStateOf(0)
     }
 
-    var drag by remember(profileName, search) {
+    var drag by remember(profileId, search) {
         mutableFloatStateOf(0f)
     }
 
-    var showSwipeChoice by remember(profileName, search) {
+    var showSwipeChoice by remember(profileId, search) {
         mutableStateOf(false)
     }
 
-    var showFullPresentation by remember(profileName, search) {
+    var showFullPresentation by remember(profileId, search) {
         mutableStateOf(false)
     }
 
-    var showSafety by remember(profileName, search) {
+    var showSafety by remember(profileId, search) {
         mutableStateOf(false)
     }
 
@@ -162,13 +152,13 @@ internal fun DiscoverScreen(
         90.dp.toPx()
     }
 
-    // Sparar valet och går till nästa profil. Meddelar appen om det blev en matchning.
+    // Lämnar valet till appen, som sparar det. Nästa profil kommer fram direkt.
     fun choose(interest: RelationshipGoal?) {
         if (profile == null) return
 
         drag = 0f
         showSwipeChoice = false
-        store.choose(profile, interest)?.let(onMatch)
+        onChoose(profile, interest)
     }
 
     Column(
@@ -205,11 +195,35 @@ internal fun DiscoverScreen(
             }
         }
 
-        Text(
-            text = "Exempelprofiler · Inga riktiga personer",
-            color = DustyRose,
-            fontSize = 15.sp
-        )
+        // Den som inte visar sin egen profil kan inte heller se andra medlemmar
+        if (!members.status.visible) {
+            Surface(
+                onClick = onShowVisibility,
+                color = Bordeaux,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Du syns inte för andra än. Visa din profil för att träffa medlemmar.",
+                        color = Cream, fontSize = 15.sp, lineHeight = 21.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text("›", color = RoseGold, fontSize = 26.sp)
+                }
+            }
+        }
+
+        if (profile?.isExample == true) {
+            Text(
+                text = "Exempelprofil · Ingen riktig person",
+                color = DustyRose,
+                fontSize = 15.sp
+            )
+        }
 
         if (profile != null) {
 
@@ -224,7 +238,7 @@ internal fun DiscoverScreen(
                         rotationZ = (drag / threshold * 6f)
                             .coerceIn(-12f, 12f)
                     }
-                    .pointerInput(profileName, search) {
+                    .pointerInput(profileId, search) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 when {
@@ -255,16 +269,11 @@ internal fun DiscoverScreen(
                         )
                 ) {
 
-                    val currentPhoto =
-                        profile.photos.getOrNull(photoIndex)
-                            ?: profile.photos.first()
-
-                    Image(
-                        painter = painterResource(currentPhoto),
+                    PersonPhoto(
+                        person = profile,
                         contentDescription = "Bild ${photoIndex + 1} av ${profile.name}",
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        index = photoIndex
                     )
 
                     // Mörk toning för läsbar text
@@ -305,7 +314,7 @@ internal fun DiscoverScreen(
                                 .weight(1f)
                                 .fillMaxHeight()
                                 .clickable {
-                                    if (photoIndex < profile.photos.lastIndex) {
+                                    if (photoIndex < profile.photoCount - 1) {
                                         photoIndex++
                                     }
                                 }
@@ -313,7 +322,7 @@ internal fun DiscoverScreen(
                     }
 
                     // Strecken visar hur många bilder som finns och vilken som visas
-                    if (profile.photos.size > 1) {
+                    if (profile.photoCount > 1) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -336,7 +345,7 @@ internal fun DiscoverScreen(
                             horizontalArrangement =
                                 Arrangement.spacedBy(7.dp)
                         ) {
-                            profile.photos.indices.forEach { imageIndex ->
+                            repeat(profile.photoCount) { imageIndex ->
                                 val isCurrent = imageIndex == photoIndex
                                 Box(
                                     modifier = Modifier
@@ -373,18 +382,20 @@ internal fun DiscoverScreen(
                         ) {
 
                             Text(
-                                text = "${profile.name}, ${profile.age}",
+                                text = profile.nameAndAge,
                                 color = Cream,
                                 fontSize = 32.sp,
                                 fontFamily = FontFamily.Serif,
                                 fontWeight = FontWeight.Bold
                             )
 
-                            Text(
-                                text = profile.city,
-                                color = Cream,
-                                fontSize = 20.sp
-                            )
+                            if (profile.place.isNotEmpty()) {
+                                Text(
+                                    text = profile.place,
+                                    color = Cream,
+                                    fontSize = 20.sp
+                                )
+                            }
 
                             Text(
                                 text = "Söker ${profile.goal.label.lowercase()}",
@@ -393,14 +404,16 @@ internal fun DiscoverScreen(
                                 fontWeight = FontWeight.Medium
                             )
 
-                            Text(
-                                text = profile.about,
-                                color = Cream,
-                                fontSize = 18.sp,
-                                lineHeight = 26.sp,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            if (profile.about.isNotBlank()) {
+                                Text(
+                                    text = profile.about,
+                                    color = Cream,
+                                    fontSize = 18.sp,
+                                    lineHeight = 26.sp,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
 
                             OutlinedButton(
                                 onClick = {
@@ -456,32 +469,37 @@ internal fun DiscoverScreen(
             ) {
 
                 // Finns det profiler kvar är det filtret som döljer dem
-                val hiddenByFilter = exampleProfiles.any {
-                    !store.hasChosen(it) && !safety.isBlocked(it)
-                }
+                val hiddenByFilter = remaining.isNotEmpty()
 
+                if (members.loadingPeople) CircularProgressIndicator(color = RoseGold)
                 Text(
-                    text = if (hiddenByFilter) {
-                        "Inga fler profiler matchar dina filter"
-                    } else {
-                        "Du har sett alla profiler"
+                    text = when {
+                        members.loadingPeople -> "Hämtar medlemmar…"
+                        members.peopleFailed -> "Medlemmarna kunde inte hämtas. Kontrollera anslutningen."
+                        hiddenByFilter -> "Inga fler profiler matchar dina filter"
+                        else -> "Du har sett alla profiler"
                     },
                     color = Cream,
                     fontSize = 22.sp,
+                    lineHeight = 30.sp,
                     textAlign = TextAlign.Center
                 )
+
+                if (members.peopleFailed) {
+                    DiscoverButton("Försök igen") { members.retryPeople() }
+                }
 
                 if (hiddenByFilter) {
                     DiscoverButton("Ändra filter") { showFilters = true }
                 }
 
-                if (store.matches.any { !safety.isBlocked(it.profile) }) {
+                if (hasMatches) {
                     DiscoverButton("Se dina matchningar", onClick = onShowMatches)
                 }
 
                 // Visar alla man inte har matchat med igen. Matchningarna ligger kvar.
-                if (store.canStartOver) {
-                    DiscoverButton("Börja om igen") { store.startOver() }
+                if (store.canStartOver(members.matchedIds)) {
+                    DiscoverButton("Börja om igen") { store.startOver(members.matchedIds) }
                     Text(
                         text = "Visar alla du inte har matchat med. Dina matchningar och samtal ligger kvar.",
                         color = DustyRose,
@@ -538,23 +556,6 @@ internal fun DiscoverScreen(
 
                     // Samma val som under Vem jag söker i Min profil
                     SearchFields(draftSearch, onChange = { draftSearch = it })
-
-                    HorizontalDivider(
-                        color = DustyRose.copy(alpha = 0.3f)
-                    )
-
-                    Text(
-                        text = "Avstånd",
-                        color = Cream,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        text = "Kommer snart när platsuppgifter finns tillgängliga.",
-                        color = DustyRose,
-                        fontSize = 15.sp
-                    )
 
                     TextButton(
                         onClick = {
@@ -639,10 +640,7 @@ internal fun DiscoverScreen(
             },
             containerColor = Bordeaux,
             title = {
-                Text(
-                    "${profile.name}, ${profile.age}",
-                    color = RoseGold
-                )
+                Text(profile.nameAndAge, color = RoseGold)
             },
             text = {
                 Column(
@@ -654,31 +652,35 @@ internal fun DiscoverScreen(
                 ) {
 
                     Text(
-                        text = profile.about,
+                        text = profile.about.ifBlank { "${profile.name} har inte skrivit något om sig än." },
                         color = Cream,
                         fontSize = 18.sp,
                         lineHeight = 26.sp
                     )
 
-                    Text(
-                        text = "Intressen",
-                        color = RoseGold,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    if (profile.interests.isNotBlank()) {
+                        Text(
+                            text = "Intressen",
+                            color = RoseGold,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
 
-                    Text(
-                        text = profile.interests,
-                        color = Cream,
-                        fontSize = 17.sp,
-                        lineHeight = 25.sp
-                    )
+                        Text(
+                            text = profile.interests,
+                            color = Cream,
+                            fontSize = 17.sp,
+                            lineHeight = 25.sp
+                        )
+                    }
 
-                    Text(
-                        text = "Exempelprofil, ingen riktig person.",
-                        color = DustyRose,
-                        fontSize = 15.sp
-                    )
+                    if (profile.isExample) {
+                        Text(
+                            text = "Exempelprofil, ingen riktig person.",
+                            color = DustyRose,
+                            fontSize = 15.sp
+                        )
+                    }
                 }
             },
             confirmButton = {
@@ -709,7 +711,7 @@ internal fun DiscoverScreen(
             name = profile.name,
             onBlock = {
                 showSafety = false
-                safety.block(profile)
+                onBlock(profile)
             },
             onReport = {
                 showSafety = false

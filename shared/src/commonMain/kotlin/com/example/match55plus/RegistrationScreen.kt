@@ -410,6 +410,7 @@ fun RegistrationScreen(
                 lineHeight = 20.sp
             )
         }
+        LegalLinks()
 
         // Visar felmeddelanden
         if (errorMessage.isNotEmpty()) {

@@ -3,26 +3,38 @@ package com.example.match55plus
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Instant
+import kotlinx.datetime.TimeZone
 
 class ChatStoreTest {
     @Test
     fun blankMessagesAreIgnored() {
         val store = ChatStore()
         assertFalse(store.send("Eva", "   "))
-        assertTrue(store.recentNames().isEmpty())
+        assertTrue(store.savedChats().isEmpty())
     }
 
     @Test
-    fun latestConversationComesFirst() {
+    fun conversationShowsTheLatestMessage() {
         val store = ChatStore()
+        val eva = Match(exampleProfiles.first { it.name == "Eva" }, RelationshipGoal.Both)
+        assertNull(store.conversationWith(eva).lastMessage)
         store.send("Eva", " Hej ", Instant.fromEpochSeconds(1))
-        store.send("Lars", "Hej", Instant.fromEpochSeconds(2))
-        assertEquals(listOf("Lars", "Eva"), store.recentNames())
         store.send("Eva", "Igen", Instant.fromEpochSeconds(3))
-        assertEquals(listOf("Eva", "Lars"), store.recentNames())
         assertEquals(listOf("Hej", "Igen"), store.messagesWith("Eva").map { it.text })
+        assertEquals("Igen", store.conversationWith(eva).lastMessage?.text)
+    }
+
+    @Test
+    fun olderMessagesShowTheDay() {
+        val zone = TimeZone.UTC
+        val now = Instant.parse("2026-12-30T10:00:00Z")
+        fun label(time: String) = ChatMessage("Hej", Instant.parse(time)).timeLabel(now, zone)
+        assertEquals("09.05", label("2026-12-30T09:05:00Z"))
+        assertEquals("I går 23.59", label("2026-12-29T23:59:00Z"))
+        assertEquals("3 mars 08.00", label("2026-03-03T08:00:00Z"))
     }
 
     @Test

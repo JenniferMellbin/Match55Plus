@@ -21,40 +21,53 @@ class FirebaseMemberActivityStore : MemberActivityStore {
         val doc = document(userId).get().await()
         val choices = (doc.get("choices") as? List<*>).orEmpty().mapNotNull { item ->
             val choice = item as? Map<*, *>
-            val name = choice?.get("name") as? String
-            if (choice == null || name == null) {
+            // Fältet heter name sedan tiden då det bara fanns exempelpersoner
+            val id = choice?.get("name") as? String
+            if (choice == null || id == null) {
                 null
             } else {
                 SavedChoice(
-                    name = name,
+                    id = id,
                     goal = RelationshipGoal.entries.find { it.name == choice["goal"] },
-                    unmatched = choice["unmatched"] == true
+                    unmatched = choice["unmatched"] == true,
+                    sent = choice["sent"] != false
                 )
             }
         }
-        val blocked = (doc.get("blocked") as? List<*>).orEmpty().filterIsInstance<String>()
+        val blocked = (doc.get("blocked") as? List<*>).orEmpty().mapNotNull { toBlockedPerson(it) }
         // Äldre konton saknar vissa val och får då samma som ett nytt konto
         val standard = SearchPreferences()
         val search = SearchPreferences(
             goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: standard.goal,
             seeking = Seeking.entries.find { it.name == doc.getString("seeking") } ?: standard.seeking,
             minAge = doc.getLong("minAge")?.toInt() ?: standard.minAge,
-            maxAge = doc.getLong("maxAge")?.toInt() ?: standard.maxAge
+            maxAge = doc.getLong("maxAge")?.toInt() ?: standard.maxAge,
+            county = doc.getString("county").orEmpty()
         )
         MemberActivity(choices, blocked, search)
+    }
+
+    // En exempelperson är sparad som bara ett namn och en medlem med både id och namn
+    private fun toBlockedPerson(item: Any?): BlockedPerson? = when (item) {
+        is String -> BlockedPerson(id = item, name = item)
+        is Map<*, *> -> (item["id"] as? String)?.let { BlockedPerson(it, item["name"] as? String ?: "Medlem") }
+        else -> null
     }
 
     // Sparar allt i ett dokument. Utan nät skickar Firebase det när nätet är tillbaka.
     override suspend fun save(userId: String, activity: MemberActivity) {
         val data = mapOf(
             "choices" to activity.choices.map {
-                mapOf("name" to it.name, "goal" to it.goal?.name, "unmatched" to it.unmatched)
+                mapOf("name" to it.id, "goal" to it.goal?.name, "unmatched" to it.unmatched, "sent" to it.sent)
             },
-            "blocked" to activity.blocked,
+            "blocked" to activity.blocked.map {
+                if (it.id == it.name) it.name else mapOf("id" to it.id, "name" to it.name)
+            },
             "seeking" to activity.search.seeking.name,
             "goal" to activity.search.goal.name,
             "minAge" to activity.search.minAge,
             "maxAge" to activity.search.maxAge,
+            "county" to activity.search.county,
             "updatedAt" to FieldValue.serverTimestamp()
         )
         bounded { document(userId).set(data).await() }

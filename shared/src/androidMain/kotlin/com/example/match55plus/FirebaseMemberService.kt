@@ -1,0 +1,350 @@
+package com.example.match55plus
+
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.CollectionReference
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.DocumentSnapshot.ServerTimestampBehavior
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+
+// Så många medlemmar hämtas åt gången. Reglerna tillåter inte fler.
+private const val PAGE_SIZE = 50L
+
+// Så många av de senaste meddelandena visas i ett samtal
+private const val MAX_SHOWN_MESSAGES = 200L
+
+// Så lång är förhandsvisningen i listan med samtal
+private const val PREVIEW_LENGTH = 200
+
+// Allt som delas mellan medlemmar i Firestore. firestore.rules bestämmer vem som får göra vad.
+class FirebaseMemberService : MemberService {
+
+    private val database get() = FirebaseFirestore.getInstance()
+
+    // Var allt ligger i databasen
+    private fun memberDoc(id: String) = database.collection("members").document(id)
+    private fun photoDoc(id: String) = database.collection("memberPhotos").document(id)
+    private fun consentDoc(id: String) = database.collection("consents").document(id)
+    private fun likesFrom(id: String) = database.collection("likes").document(id).collection("sent")
+    private fun blocksFor(viewer: String) = database.collection("hidden").document(viewer).collection("from")
+
+    // Två medlemmar har alltid samma matchning, oavsett vem som valde först
+    private fun matchDoc(a: String, b: String) =
+        database.collection("matches").document(listOf(a, b).sorted().joinToString("_"))
+
+    // Sparar allt eller inget. Utan nät misslyckas det direkt i stället för att skickas senare.
+    private suspend fun write(block: (Transaction) -> Unit) {
+        database.runTransaction { transaction ->
+            block(transaction)
+            true
+        }.await()
+    }
+
+    override suspend fun loadStatus(userId: String): MemberStatus = firebaseCall {
+        coroutineScope {
+            val own = async { memberDoc(userId).get().await() }
+            val suspended = async { database.collection("suspended").document(userId).get().await().exists() }
+            val admin = async { database.collection("admins").document(userId).get().await().exists() }
+            MemberStatus(
+                published = toPerson(own.await()),
+                visible = own.await().getBoolean("visible") == true,
+                suspended = suspended.await(),
+                admin = admin.await()
+            )
+        }
+    }
+
+    override suspend fun saveConsent(userId: String) = firebaseCall {
+        write {
+            it.set(
+                consentDoc(userId),
+                mapOf("version" to TERMS_VERSION, "sensitive" to true, "acceptedAt" to FieldValue.serverTimestamp())
+            )
+        }
+    }
+
+    override suspend fun publish(
+        userId: String,
+        profile: Person,
+        visible: Boolean,
+        photo: String?,
+        photoChanged: Boolean
+    ) = firebaseCall(40_000) {
+        val data = mapOf(
+            "displayName" to profile.name,
+            "age" to profile.age,
+            "gender" to profile.gender.name,
+            "city" to profile.city,
+            "county" to profile.county,
+            "introduction" to profile.about,
+            "interests" to profile.interests,
+            "goal" to profile.goal.name,
+            "photoId" to profile.photoId,
+            "visible" to visible,
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        write {
+            it.set(memberDoc(userId), data)
+            if (photoChanged && photo == null) it.delete(photoDoc(userId))
+            if (photoChanged && photo != null) {
+                it.set(photoDoc(userId), mapOf("image" to photo, "updatedAt" to FieldValue.serverTimestamp()))
+            }
+        }
+    }
+
+    override suspend fun leave(userId: String) = firebaseCall(120_000) {
+        // Profilen försvinner först, så att ingen ny kan se den
+        write {
+            it.delete(memberDoc(userId))
+            it.delete(photoDoc(userId))
+        }
+        val matches = database.collection("matches").whereArrayContains("members", userId)
+        matches.get(Source.SERVER).await().documents.forEach { closeMatch(userId, it.reference) }
+        deleteAll(likesFrom(userId))
+        write { it.delete(consentDoc(userId)) }
+    }
+
+    override suspend fun loadMembers(after: String?): MemberPage = firebaseCall {
+        val visible = database.collection("members").whereEqualTo("visible", true)
+            .orderBy(FieldPath.documentId()).limit(PAGE_SIZE)
+        val page = if (after == null) visible else visible.startAfter(after)
+        val documents = page.get(Source.SERVER).await().documents
+        MemberPage(
+            // Blandas så att inte alla får se samma personer först
+            people = documents.mapNotNull { toPerson(it) }.shuffled(),
+            last = if (documents.size < PAGE_SIZE) null else documents.last().id
+        )
+    }
+
+    // Reglerna säger nej både när profilen är dold och när den inte finns
+    override suspend fun loadMember(memberId: String): Person? = firebaseCall {
+        nullIfDenied { toPerson(memberDoc(memberId).get(Source.SERVER).await()) }
+    }
+
+    override suspend fun loadPhoto(memberId: String): String? = firebaseCall(30_000) {
+        nullIfDenied { photoDoc(memberId).get().await().getString("image") }
+    }
+
+    override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) = firebaseCall<Unit>(30_000) {
+        val like = likesFrom(userId).document(memberId)
+        if (goal == null) {
+            write { it.delete(like) }
+        } else {
+            // Nekas valet har den andra blockerat dig eller lämnat appen
+            val saved = nullIfDenied {
+                write { it.set(like, mapOf("goal" to goal.name, "createdAt" to FieldValue.serverTimestamp())) }
+            }
+            if (saved != null) createMatch(userId, memberId, goal)
+        }
+    }
+
+    // Provar att skapa en matchning. Reglerna säger ja bara när den andra har valt samma sak,
+    // så ingen kan ta reda på vem som har valt en utan att själv välja personen.
+    private suspend fun createMatch(userId: String, memberId: String, goal: RelationshipGoal) {
+        val possible = if (goal == RelationshipGoal.Both) {
+            listOf(RelationshipGoal.Both, RelationshipGoal.Love, RelationshipGoal.Friendship)
+        } else {
+            listOf(goal)
+        }
+        for (common in possible) {
+            val created = nullIfDenied {
+                write {
+                    it.set(
+                        matchDoc(userId, memberId),
+                        mapOf(
+                            "members" to listOf(userId, memberId).sorted(),
+                            "goal" to common.name,
+                            "createdAt" to FieldValue.serverTimestamp(),
+                            "lastAt" to FieldValue.serverTimestamp(),
+                            "lastFrom" to null,
+                            "lastText" to null,
+                            "readAt" to emptyMap<String, Any>(),
+                            "closedBy" to null
+                        )
+                    )
+                }
+            }
+            if (created != null) return
+        }
+    }
+
+    override fun matches(userId: String): Flow<List<MemberMatch>> = callbackFlow {
+        var checkedLeftovers = false
+        val registration = database.collection("matches").whereArrayContains("members", userId)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot != null) {
+                    trySend(snapshot.documents.mapNotNull { toMatch(it, userId) })
+
+                    // Tar bort matchningar som avslutades förra gången men inte hann raderas
+                    if (!checkedLeftovers && !snapshot.metadata.isFromCache) {
+                        checkedLeftovers = true
+                        snapshot.documents.filter { it.getString("closedBy") == userId }.forEach {
+                            launch { runCatching { closeMatch(userId, it.reference) } }
+                        }
+                    }
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = callbackFlow {
+        val registration = matchDoc(userId, memberId).collection("messages")
+            .orderBy("sentAt").limitToLast(MAX_SHOWN_MESSAGES)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot != null) {
+                    trySend(snapshot.documents.mapNotNull { toMessage(it, userId) })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
+    // Meddelandet och förhandsvisningen sparas tillsammans. Utan nät skickas de när nätet är tillbaka.
+    override suspend fun send(userId: String, memberId: String, text: String) {
+        val match = matchDoc(userId, memberId)
+        val now = FieldValue.serverTimestamp()
+        database.batch()
+            .set(match.collection("messages").document(), mapOf("from" to userId, "text" to text, "sentAt" to now))
+            .update(
+                match,
+                mapOf("lastAt" to now, "lastFrom" to userId, "lastText" to previewOf(text), "readAt.$userId" to now)
+            )
+            .commit().await()
+    }
+
+    override suspend fun markAsRead(userId: String, memberId: String) {
+        matchDoc(userId, memberId).update("readAt.$userId", FieldValue.serverTimestamp()).await()
+    }
+
+    override suspend fun unmatch(userId: String, memberId: String) = firebaseCall(60_000) {
+        closeMatch(userId, matchDoc(userId, memberId))
+        write { it.delete(likesFrom(userId).document(memberId)) }
+    }
+
+    override fun blockedBy(userId: String): Flow<Set<String>> = callbackFlow {
+        val registration = blocksFor(userId).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+            } else if (snapshot != null) {
+                trySend(snapshot.documents.map { it.id }.toSet())
+            }
+        }
+        awaitClose { registration.remove() }
+    }
+
+    // Är personen redan blockerad säger reglerna nej, och då är allt som det ska
+    override suspend fun block(userId: String, memberId: String) = firebaseCall {
+        nullIfDenied {
+            write { it.set(blocksFor(memberId).document(userId), mapOf("createdAt" to FieldValue.serverTimestamp())) }
+        }
+        Unit
+    }
+
+    override suspend fun unblock(userId: String, memberId: String) = firebaseCall {
+        write { it.delete(blocksFor(memberId).document(userId)) }
+    }
+
+    override suspend fun report(userId: String, person: Person, reason: ReportReason, details: String) = firebaseCall {
+        write {
+            it.set(
+                database.collection("reports").document(),
+                mapOf(
+                    "from" to userId,
+                    "about" to person.id,
+                    "aboutName" to person.name,
+                    "reason" to reason.name,
+                    "details" to details,
+                    "status" to "new",
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+    }
+
+    // Avslutar en matchning. Den döljs för båda och sedan tas meddelandena och matchningen bort.
+    private suspend fun closeMatch(userId: String, match: DocumentReference) {
+        val closed = nullIfDenied { write { it.update(match, "closedBy", userId) } }
+        if (closed == null) {
+            // Den är redan avslutad. Den som avslutade matchningen tar bort resten.
+            val closedBy = nullIfDenied { match.get(Source.SERVER).await().getString("closedBy") }
+            if (closedBy != userId) return
+        }
+        deleteAll(match.collection("messages"))
+        write { it.delete(match) }
+    }
+
+    // Tar bort alla dokument i en samling, en bit i taget
+    private suspend fun deleteAll(collection: CollectionReference) {
+        while (true) {
+            val documents = collection.limit(300).get(Source.SERVER).await().documents
+            if (documents.isEmpty()) return
+            write { transaction -> documents.forEach { transaction.delete(it.reference) } }
+        }
+    }
+
+    // En rad av meddelandet, utan att klippa av en emoji på mitten
+    private fun previewOf(text: String): String {
+        val preview = text.replace('\n', ' ').take(PREVIEW_LENGTH)
+        return if (preview.last().isHighSurrogate()) preview.dropLast(1) else preview
+    }
+
+    private fun toMessage(doc: DocumentSnapshot, userId: String): ChatMessage? {
+        return ChatMessage(
+            text = doc.getString("text") ?: return null,
+            sentAt = doc.instant("sentAt") ?: return null,
+            fromMe = doc.getString("from") == userId,
+            pending = doc.metadata.hasPendingWrites()
+        )
+    }
+
+    // En avslutad matchning räknas inte, även om den inte hunnit tas bort
+    private fun toMatch(doc: DocumentSnapshot, userId: String): MemberMatch? {
+        if (doc.getString("closedBy") != null) return null
+        val members = (doc.get("members") as? List<*>).orEmpty().filterIsInstance<String>()
+        val text = doc.getString("lastText")
+        val lastAt = doc.instant("lastAt")
+        val readAt = doc.get("readAt", ServerTimestampBehavior.ESTIMATE) as? Map<*, *>
+        return MemberMatch(
+            memberId = members.firstOrNull { it != userId } ?: return null,
+            goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: return null,
+            createdAt = doc.instant("createdAt") ?: return null,
+            lastMessage = if (text == null || lastAt == null) {
+                null
+            } else {
+                ChatMessage(text, lastAt, fromMe = doc.getString("lastFrom") == userId)
+            },
+            readAt = (readAt?.get(userId) as? Timestamp)?.asInstant()
+        )
+    }
+
+    // Gör om ett dokument till en person, eller null om det inte finns
+    private fun toPerson(doc: DocumentSnapshot): Person? {
+        return Person(
+            id = doc.id,
+            name = doc.getString("displayName") ?: return null,
+            age = doc.getLong("age")?.toInt() ?: return null,
+            city = doc.getString("city").orEmpty(),
+            about = doc.getString("introduction").orEmpty(),
+            interests = doc.getString("interests").orEmpty(),
+            goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: return null,
+            gender = Gender.entries.find { it.name == doc.getString("gender") } ?: return null,
+            county = doc.getString("county").orEmpty(),
+            photoId = doc.getString("photoId").orEmpty()
+        )
+    }
+}

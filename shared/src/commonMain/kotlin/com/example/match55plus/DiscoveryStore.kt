@@ -2,21 +2,8 @@ package com.example.match55plus
 
 import androidx.compose.runtime.mutableStateListOf
 
-// Ett val i Upptäck. goal är null när profilen hoppades över.
-private data class DiscoveryChoice(
-    val profile: ExampleProfile,
-    val goal: RelationshipGoal?,
-    val unmatched: Boolean = false
-) {
-
-    // Det blir en matchning bara när båda har valt varandra för samma sak
-    val match: ExampleMatch?
-        get() = if (unmatched) {
-            null
-        } else {
-            commonGoal(goal, profile.likesYouFor)?.let { ExampleMatch(profile, it) }
-        }
-}
+// Så många val sparas på kontot
+internal const val MAX_SAVED_CHOICES = 500
 
 // Räknar ut vad två personer har gemensamt, eller null om det inte blir en matchning.
 // Den som har valt båda matchar med både vänskap och kärlek.
@@ -29,58 +16,81 @@ internal fun commonGoal(mine: RelationshipGoal?, theirs: RelationshipGoal?): Rel
 }
 
 // Håller reda på valen i Upptäck. App.kt sparar dem på användarens konto.
-// Exempelprofilernas egna val finns i likesYouFor i DiscoverScreen.kt.
+// Exempelpersonernas egna val finns i likesYouFor. Matchningar med medlemmar finns i MemberStore.
 internal class DiscoveryStore {
 
-    private val choices = mutableStateListOf<DiscoveryChoice>()
+    private val choices = mutableStateListOf<SavedChoice>()
 
-    // Den senaste matchningen först
-    val matches: List<ExampleMatch>
-        get() = choices.mapNotNull { it.match }.asReversed()
+    // Matchningarna med exempelpersoner, den senaste först
+    val matches: List<Match>
+        get() = choices.mapNotNull { exampleMatch(it) }.asReversed()
 
     // Så många profiler har användaren tagit ställning till
     val choiceCount: Int
         get() = choices.size
 
-    // Finns det någon att visa igen? Den man har avmatchat räknas inte.
-    val canStartOver: Boolean
-        get() = choices.any { it.match == null && !it.unmatched }
+    // Valen av medlemmar som inte har kommit fram än
+    val unsentChoices: List<SavedChoice>
+        get() = choices.filter { !it.sent && !it.unmatched }
+
+    // Det blir en matchning bara när båda har valt varandra för samma sak
+    private fun exampleMatch(choice: SavedChoice): Match? {
+        if (choice.unmatched) return null
+        val person = exampleProfiles.find { it.id == choice.id } ?: return null
+        return commonGoal(choice.goal, person.example?.likesYouFor)?.let { Match(person, it) }
+    }
+
+    // Får personen visas igen? Inte matchningar och inte den man har avmatchat.
+    private fun canReturn(choice: SavedChoice, matchedMembers: Set<String>): Boolean =
+        !choice.unmatched && choice.id !in matchedMembers && exampleMatch(choice) == null
+
+    // Finns det någon att visa igen?
+    fun canStartOver(matchedMembers: Set<String> = emptySet()): Boolean =
+        choices.any { canReturn(it, matchedMembers) }
+
+    // Visar alla igen som det inte blev en matchning med
+    fun startOver(matchedMembers: Set<String> = emptySet()) {
+        choices.removeAll { canReturn(it, matchedMembers) }
+    }
 
     // Kontrollerar om användaren redan har tagit ställning till profilen
-    fun hasChosen(profile: ExampleProfile): Boolean =
-        choices.any { it.profile.name == profile.name }
+    fun hasChosen(profile: Person): Boolean = choices.any { it.id == profile.id }
 
-    // Sparar valet och returnerar matchningen, eller null om det inte blev någon
-    fun choose(profile: ExampleProfile, goal: RelationshipGoal?): ExampleMatch? {
+    // Sparar valet. Svarar direkt om det blev en matchning med en exempelperson.
+    fun choose(profile: Person, goal: RelationshipGoal?): Match? {
         if (hasChosen(profile)) return null
-        val choice = DiscoveryChoice(profile, goal)
+        val choice = SavedChoice(profile.id, goal, sent = profile.isExample)
         choices.add(choice)
-        return choice.match
+        return exampleMatch(choice)
+    }
+
+    // Valet av en medlem har kommit fram
+    fun markAsSent(choice: SavedChoice) {
+        val index = choices.indexOf(choice)
+        if (index >= 0) choices[index] = choice.copy(sent = true)
     }
 
     // Tar bort matchningen. Personen kommer inte tillbaka i Upptäck.
-    fun unmatch(profile: ExampleProfile) {
-        val index = choices.indexOfFirst { it.profile.name == profile.name }
-        if (index >= 0) choices[index] = choices[index].copy(unmatched = true)
+    fun unmatch(profile: Person) {
+        val index = choices.indexOfFirst { it.id == profile.id }
+        val unmatched = SavedChoice(profile.id, goal = null, unmatched = true, sent = true)
+        if (index >= 0) choices[index] = unmatched else choices.add(unmatched)
     }
 
-    // Valen i den form som sparas på kontot
-    fun savedChoices(): List<SavedChoice> =
-        choices.map { SavedChoice(it.profile.name, it.goal, it.unmatched) }
+    // Har användaren avslutat matchningen med personen?
+    fun hasUnmatched(id: String): Boolean = choices.any { it.id == id && it.unmatched }
+
+    // Valen i den form som sparas på kontot. Blir de för många glöms de äldsta överhoppade först.
+    fun savedChoices(): List<SavedChoice> {
+        val tooMany = choices.size - MAX_SAVED_CHOICES
+        if (tooMany <= 0) return choices.toList()
+        val forgotten = choices.sortedBy { it.goal != null || it.unmatched }.take(tooMany).map { it.id }.toSet()
+        return choices.filter { it.id !in forgotten }
+    }
 
     // Lägger tillbaka sparade val när användaren loggar in
     fun restore(saved: List<SavedChoice>) {
         choices.clear()
-        saved.forEach { choice ->
-            exampleProfiles.find { it.name == choice.name }?.let { profile ->
-                choices.add(DiscoveryChoice(profile, choice.goal, choice.unmatched))
-            }
-        }
-    }
-
-    // Visar alla igen som det inte blev en matchning med.
-    // Matchningarna behålls, och den man har avmatchat kommer inte tillbaka.
-    fun startOver() {
-        choices.removeAll { it.match == null && !it.unmatched }
+        choices.addAll(saved)
     }
 }

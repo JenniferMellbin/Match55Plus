@@ -24,7 +24,7 @@ class MemberActivityTest {
         assertEquals(before.matches, after.matches)
         assertEquals(listOf(lars), after.matches.map { it.profile })
         assertTrue(after.hasChosen(eva))
-        assertTrue(after.canStartOver)
+        assertTrue(after.canStartOver())
     }
 
     @Test
@@ -36,7 +36,7 @@ class MemberActivityTest {
         discovery.restore(emptyList())
         chats.clear()
         assertTrue(discovery.savedChoices().isEmpty())
-        assertTrue(chats.recentNames().isEmpty())
+        assertTrue(chats.savedChats().isEmpty())
     }
 
     @Test
@@ -50,11 +50,28 @@ class MemberActivityTest {
     @Test
     fun searchUsesAgeGenderAndGoal() {
         val search = SearchPreferences(RelationshipGoal.Friendship, Seeking.Men, 60, 70)
-        assertTrue(search.matches(64, Gender.Man, RelationshipGoal.Friendship))
-        assertTrue(search.matches(64, Gender.Man, RelationshipGoal.Both))
-        assertFalse(search.matches(64, Gender.Man, RelationshipGoal.Love))
-        assertFalse(search.matches(64, Gender.Woman, RelationshipGoal.Friendship))
-        assertFalse(search.matches(59, Gender.Man, RelationshipGoal.Friendship))
+        val person = lars.copy(age = 64, gender = Gender.Man, goal = RelationshipGoal.Friendship)
+        assertTrue(search.matches(person))
+        assertTrue(search.matches(person.copy(goal = RelationshipGoal.Both)))
+        assertFalse(search.matches(person.copy(goal = RelationshipGoal.Love)))
+        assertFalse(search.matches(person.copy(gender = Gender.Woman)))
+        assertFalse(search.matches(person.copy(age = 59)))
+    }
+
+    @Test
+    fun searchCanBeLimitedToOneCounty() {
+        val person = lars.copy(county = "Skåne")
+        assertTrue(SearchPreferences().matches(person))
+        assertTrue(SearchPreferences(county = "Skåne").matches(person))
+        assertFalse(SearchPreferences(county = "Dalarna").matches(person))
+        assertEquals(21, counties.size)
+    }
+
+    @Test
+    fun otherIsOnlyShownToThoseWhoWantToMeetBoth() {
+        assertFalse(Seeking.Women.includes(Gender.Other))
+        assertFalse(Seeking.Men.includes(Gender.Other))
+        assertTrue(Seeking.Both.includes(Gender.Other))
     }
 
     @Test
@@ -74,7 +91,7 @@ class MemberActivityTest {
         before.receive("Maria", "Hej du!", Instant.fromEpochMilliseconds(2_000))
         val after = ChatStore()
         after.restore(before.savedChats())
-        assertEquals(listOf("Maria", "Eva"), after.recentNames())
+        assertEquals(setOf("Maria", "Eva"), after.savedChats().map { it.id }.toSet())
         assertEquals(before.messagesWith("Eva"), after.messagesWith("Eva"))
         assertEquals(ChatStatus.Unread, after.statusWith("Maria"))
         assertEquals(ChatStatus.Sent, after.statusWith("Eva"))
@@ -85,7 +102,8 @@ class MemberActivityTest {
         val before = SafetyStore()
         before.block(eva)
         val after = SafetyStore()
-        after.restore(before.savedNames() + "Finns inte")
-        assertEquals(listOf(eva), after.blocked)
+        after.restore(before.savedBlocks())
+        assertEquals(listOf(BlockedPerson("Eva", "Eva")), after.blocked)
+        assertTrue(after.isBlocked(eva))
     }
 }

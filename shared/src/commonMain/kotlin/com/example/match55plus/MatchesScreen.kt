@@ -1,7 +1,6 @@
 package com.example.match55plus
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,7 +17,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -26,29 +24,23 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.jetbrains.compose.resources.painterResource
-
-internal data class ExampleMatch(val profile: ExampleProfile, val goal: RelationshipGoal)
 
 // Nya matchningar högst upp och pågående samtal under
 @Composable
 internal fun MatchesScreen(
-    matches: List<ExampleMatch>,
-    store: ChatStore,
-    onOpenChat: (ExampleMatch) -> Unit,
+    conversations: List<Conversation>,
+    onOpenChat: (Match) -> Unit,
     onDiscover: () -> Unit,
-    onUnmatch: (ExampleMatch) -> Unit,
-    onBlock: (ExampleMatch) -> Unit,
-    onReport: (ExampleMatch) -> Unit
+    onUnmatch: (Match) -> Unit,
+    onBlock: (Match) -> Unit,
+    onReport: (Match) -> Unit
 ) {
-    var selected by remember { mutableStateOf<ExampleMatch?>(null) }
-    var safetyMatch by remember { mutableStateOf<ExampleMatch?>(null) }
+    var selected by remember { mutableStateOf<Match?>(null) }
+    var safetyMatch by remember { mutableStateOf<Match?>(null) }
 
-    val recentNames = store.recentNames()
-    val conversations = recentNames.mapNotNull { name ->
-        matches.find { it.profile.name == name }
-    }
-    val newMatches = matches.filter { it.profile.name !in recentNames }
+    // De man har skrivit med ligger under Meddelanden, det senaste samtalet först
+    val chats = conversations.filter { it.lastMessage != null }.sortedByDescending { it.lastMessage?.sentAt }
+    val newMatches = conversations.filter { it.lastMessage == null }.map { it.match }
 
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
@@ -58,16 +50,18 @@ internal fun MatchesScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Text("Matchningar", color = RoseGold, fontSize = 28.sp, fontFamily = FontFamily.Serif)
             Spacer(Modifier.height(4.dp))
-            Text(
-                "AI-exempelprofiler · Inget skickas till riktiga personer",
-                color = DustyRose, fontSize = 15.sp
-            )
+            if (conversations.any { it.match.profile.isExample }) {
+                Text(
+                    "Exempelpersonerna är märkta. Inget skickas till dem.",
+                    color = DustyRose, fontSize = 15.sp
+                )
+            }
             Spacer(Modifier.height(22.dp))
             SectionTitle("Nya matchningar")
             if (newMatches.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (matches.isEmpty()) {
+                    if (conversations.isEmpty()) {
                         "Inga matchningar än. När du och någon annan har valt varandra i Upptäck visas personen här."
                     } else {
                         "Inga nya matchningar just nu."
@@ -75,7 +69,7 @@ internal fun MatchesScreen(
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             }
-            if (matches.isEmpty()) {
+            if (conversations.isEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 Button(
                     onClick = onDiscover,
@@ -96,7 +90,7 @@ internal fun MatchesScreen(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            items(newMatches, key = { it.profile.name }) { match ->
+            items(newMatches, key = { it.profile.id }) { match ->
                 NewMatch(match, onClick = { selected = match })
             }
         }
@@ -104,22 +98,23 @@ internal fun MatchesScreen(
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
             SectionTitle("Meddelanden")
-            if (conversations.isEmpty()) {
+            if (chats.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (matches.isEmpty()) "Inga samtal ännu."
+                    if (conversations.isEmpty()) "Inga samtal ännu."
                     else "Tryck på en matchning för att skriva ditt första meddelande.",
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             }
-            conversations.forEach { match ->
-                val name = match.profile.name
-                ConversationRow(
-                    match = match,
-                    lastMessage = store.messagesWith(name).last(),
-                    status = store.statusWith(name),
-                    onClick = { onOpenChat(match) }
-                )
+            chats.forEach { chat ->
+                chat.lastMessage?.let { message ->
+                    ConversationRow(
+                        match = chat.match,
+                        lastMessage = message,
+                        status = chat.status,
+                        onClick = { onOpenChat(chat.match) }
+                    )
+                }
                 HorizontalDivider(color = RoseGold.copy(alpha = 0.15f))
             }
         }
@@ -168,7 +163,7 @@ private fun SectionTitle(text: String) {
 
 // Rund bild med symbolen för vänskap, kärlek eller båda
 @Composable
-private fun NewMatch(match: ExampleMatch, onClick: () -> Unit) {
+private fun NewMatch(match: Match, onClick: () -> Unit) {
     val isLove = match.goal == RelationshipGoal.Love
     Column(
         Modifier.clip(RoundedCornerShape(16.dp))
@@ -178,11 +173,9 @@ private fun NewMatch(match: ExampleMatch, onClick: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box {
-            Image(
-                painterResource(match.profile.photos.first()),
+            PersonPhoto(
+                match.profile,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.TopCenter,
                 modifier = Modifier.size(88.dp).clip(CircleShape)
                     .border(3.dp, RoseGold, CircleShape)
             )
@@ -198,6 +191,7 @@ private fun NewMatch(match: ExampleMatch, onClick: () -> Unit) {
             }
         }
         Text(match.profile.name, color = Cream, fontSize = 17.sp)
+        if (match.profile.isExample) Text("Exempel", color = DustyRose, fontSize = 15.sp)
     }
 }
 
@@ -243,7 +237,7 @@ private fun GoalBadge(goal: RelationshipGoal) {
 // Knapparna visas bara när onMessage och onMore finns.
 @Composable
 internal fun MatchProfileDialog(
-    match: ExampleMatch,
+    match: Match,
     onDismiss: () -> Unit,
     onMessage: (() -> Unit)? = null,
     onMore: (() -> Unit)? = null
@@ -253,28 +247,33 @@ internal fun MatchProfileDialog(
         onDismissRequest = onDismiss,
         containerColor = Bordeaux,
         title = {
-            Text("${profile.name}, ${profile.age}", color = RoseGold, fontFamily = FontFamily.Serif)
+            Text(profile.nameAndAge, color = RoseGold, fontFamily = FontFamily.Serif)
         },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Image(
-                    painterResource(profile.photos.first()),
-                    contentDescription = "AI-porträtt av ${profile.name}",
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxWidth().height(220.dp)
+                PersonPhoto(
+                    profile,
+                    contentDescription = "Bild av ${profile.name}",
+                    modifier = Modifier.fillMaxWidth().height(260.dp)
                         .clip(RoundedCornerShape(16.dp))
                 )
-                Text(profile.city, color = Cream, fontSize = 17.sp)
+                if (profile.place.isNotEmpty()) Text(profile.place, color = Cream, fontSize = 17.sp)
                 GoalBadge(match.goal)
                 Text("Om ${profile.name}", color = RoseGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(profile.about, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
-                Text("Intressen", color = RoseGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                Text(profile.interests, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
-                Text("Exempelprofil, ingen riktig person.", color = DustyRose, fontSize = 15.sp)
+                Text(
+                    profile.about.ifBlank { "${profile.name} har inte skrivit något om sig än." },
+                    color = Cream, fontSize = 17.sp, lineHeight = 25.sp
+                )
+                if (profile.interests.isNotBlank()) {
+                    Text("Intressen", color = RoseGold, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text(profile.interests, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
+                }
+                if (profile.isExample) {
+                    Text("Exempelprofil, ingen riktig person.", color = DustyRose, fontSize = 15.sp)
+                }
             }
         },
         confirmButton = {

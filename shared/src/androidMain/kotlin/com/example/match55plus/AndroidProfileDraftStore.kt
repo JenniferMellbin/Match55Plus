@@ -34,7 +34,10 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
             interests = json.getString("interests"),
             goal = RelationshipGoal.valueOf(json.getString("goal")),
             photoBase64 = json.optString("photoBase64").takeIf { it.isNotBlank() },
-            pendingSync = json.optBoolean("pendingSync", false)
+            pendingSync = json.optBoolean("pendingSync", false),
+            // Äldre utkast saknar de här två
+            gender = Gender.entries.find { it.name == json.optString("gender") },
+            county = json.optString("county")
         )
     }
 
@@ -56,6 +59,8 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
             .put("introduction", profile.introduction)
             .put("interests", profile.interests)
             .put("goal", requireNotNull(profile.goal).name)
+            .put("gender", profile.gender?.name)
+            .put("county", profile.county)
         val file = fileFor(userId)
         val output = file.startWrite()
         try {

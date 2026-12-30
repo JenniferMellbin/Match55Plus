@@ -23,7 +23,12 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Två sorters Mac, så att det går att få bilder även när den ena har lång kö
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-26, macos-15]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
@@ -39,6 +44,12 @@ jobs:
           path: ~/.konan
           key: konan-${{ hashFiles('gradle/libs.versions.toml') }}
 
+      - name: Välj senaste Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
       # Macen hos GitHub har mindre minne än inställningarna i projektet räknar med
       - name: Anpassa minnet
         run: |
@@ -53,7 +64,6 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build
-          xcodebuild -version
           xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
             CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/xcodebuild.log | grep -E "^e: |error:|warning: unre|BUILD|FAILED|> Task .*(link|compile)" || true

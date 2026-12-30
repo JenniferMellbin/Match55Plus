@@ -1,16 +1,19 @@
 package com.example.match55plus
 
-// Ett sparat val i Upptäck. goal är null när profilen hoppades över.
+// Ett val i Upptäck. goal är null när profilen hoppades över.
 data class SavedChoice(
-    val name: String,
+    val id: String,
     val goal: RelationshipGoal?,
-    val unmatched: Boolean = false
+    val unmatched: Boolean = false,
+
+    // Har valet kommit fram? Gäller bara riktiga medlemmar.
+    val sent: Boolean = true
 )
 
-// Allt som ska finnas kvar när appen stängs. Matchningarna räknas ut från valen.
+// Allt som ska finnas kvar när appen stängs
 data class MemberActivity(
     val choices: List<SavedChoice> = emptyList(),
-    val blocked: List<String> = emptyList(),
+    val blocked: List<BlockedPerson> = emptyList(),
     val search: SearchPreferences = SearchPreferences()
 )
 

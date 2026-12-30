@@ -22,25 +22,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.datetime.TimeZone
-import kotlinx.datetime.todayIn
 
 // Startsidan och sidorna under Min profil
-enum class ProfilePage { Home, About, Search, Preview, Settings, DeleteAccount }
+enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, Reports, DeleteAccount }
 
-// Min profil. Texten sparas privat på kontot tills appen får riktiga medlemmar.
+// Min profil. Det som sparas här visas för andra först när medlemmen har sagt ja under Synlig för andra.
 @Composable
 internal fun ProfileScreen(
-    user: AuthUser,
-    store: ProfileDraftStore?,
+    userId: String,
+    own: OwnProfile,
+    members: MemberStore,
+    admin: AdminService?,
+    loadMember: suspend (String) -> Person?,
     page: ProfilePage,
     onPageChange: (ProfilePage) -> Unit,
     search: SearchPreferences,
     onSearchChange: (SearchPreferences) -> Unit,
-    safety: SafetyStore,
+    blocked: List<BlockedPerson>,
+    onUnblock: (BlockedPerson) -> Unit,
     onReset: () -> Unit,
     onLogout: () -> Unit,
     loginProvider: SocialProvider? = null,
@@ -49,50 +50,20 @@ internal fun ProfileScreen(
     photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
-    val birthDateStore = LocalBirthDateStore.current
 
     // draft är det som skrivs just nu och savedDraft det som är sparat
-    var draft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
-    var savedDraft by remember(user.uid) { mutableStateOf(ProfileDraft()) }
-    var age by remember(user.uid) { mutableStateOf<Int?>(null) }
-    var syncStatus by remember { mutableStateOf(ProfileSyncStatus.LocalOnly) }
-    var isLoading by remember(user.uid) { mutableStateOf(true) }
-    var loadFailed by remember { mutableStateOf(false) }
-    var loadAttempt by remember { mutableIntStateOf(0) }
+    val savedDraft = own.saved
+    var draft by remember(savedDraft) { mutableStateOf(savedDraft) }
     var photoBusy by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var confirmLeave by remember { mutableStateOf(false) }
 
-    // Hämtar profiltexten och bilden
-    LaunchedEffect(user.uid, store, loadAttempt) {
-        isLoading = true
-        loadFailed = false
-        try {
-            check(user.emailVerified)
-            val result = checkNotNull(store).loadResult(user.uid)
-            syncStatus = result.status
-            savedDraft = result.draft ?: ProfileDraft()
-            draft = savedDraft
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            loadFailed = true
-        } finally {
-            isLoading = false
-        }
-    }
-
-    // Räknar ut åldern från födelsedatumet. Utan datum visas bara namnet.
-    LaunchedEffect(user.uid, birthDateStore) {
-        try {
-            val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
-            age = birthDateStore?.load(user.uid)?.let { calculateAge(it, today) }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            age = null
-        }
+    // Det andra medlemmar får se
+    val publicProfile = if (own.photoMissing) {
+        members.status.published
+    } else {
+        savedDraft.publicProfile(userId, own.age, search.goal)
     }
 
     // Uppdaterar formuläret och tar bort gamla felmeddelanden
@@ -116,9 +87,7 @@ internal fun ProfileScreen(
         error = ""
         scope.launch {
             try {
-                syncStatus = checkNotNull(store).saveResult(user.uid, profile).status
-                draft = profile
-                savedDraft = profile
+                own.save(profile)
                 onPageChange(ProfilePage.Home)
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -135,12 +104,14 @@ internal fun ProfileScreen(
         when {
             isSaving || photoBusy -> Unit
             page == ProfilePage.About && draft != savedDraft -> confirmLeave = true
-            page == ProfilePage.DeleteAccount -> onPageChange(ProfilePage.Settings)
+            page == ProfilePage.DeleteAccount || page == ProfilePage.Reports -> onPageChange(ProfilePage.Settings)
             else -> onPageChange(ProfilePage.Home)
         }
     }
 
     backHandler(page != ProfilePage.Home) { goBack() }
+
+    val showLegalText = LocalShowLegalText.current
 
     // Varje sida börjar högst upp
     key(page) {
@@ -155,12 +126,13 @@ internal fun ProfileScreen(
             when (page) {
                 ProfilePage.Home -> ProfileHome(
                     profile = savedDraft,
-                    age = age,
+                    age = own.age,
                     search = search,
-                    isLoading = isLoading,
-                    loadFailed = loadFailed,
-                    notSynced = savedDraft.displayName.isNotBlank() && syncStatus == ProfileSyncStatus.LocalOnly,
-                    onRetry = { loadAttempt++ },
+                    visibility = members.status,
+                    isLoading = own.isLoading,
+                    loadFailed = own.loadFailed,
+                    notSynced = savedDraft.displayName.isNotBlank() && own.onlyOnPhone,
+                    onRetry = { scope.launch { own.load() } },
                     onOpen = onPageChange
                 )
 
@@ -188,29 +160,54 @@ internal fun ProfileScreen(
                     SearchFields(search, onSearchChange)
                     ProfileNote(
                         "Valen sparas direkt. Andra ser om du söker kärlek eller vänskap, " +
-                                "men inte vem du vill träffa eller åldern du valt."
+                                "men inte vem du vill träffa, åldern eller länet du valt."
                     )
                 }
 
                 ProfilePage.Preview -> {
                     PageHeader("Så ser andra dig", onBack = { goBack() })
-                    ProfilePreview(savedDraft, age, search.goal)
+                    ProfilePreview(savedDraft, own.age, search.goal)
                     OutlineButton("Ändra Om mig", onClick = { onPageChange(ProfilePage.About) })
-                    Text(
-                        "Din profil är privat och visas inte för någon ännu.",
-                        color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
+                    ProfileRow(
+                        "Synlig för andra", visibilitySummary(members.status),
+                        onClick = { onPageChange(ProfilePage.Visibility) }
+                    )
+                }
+
+                ProfilePage.Visibility -> {
+                    PageHeader("Synlig för andra", onBack = { goBack() })
+                    VisibilityContent(
+                        members = members,
+                        profile = publicProfile,
+                        photo = savedDraft.photoBase64,
+                        onEditProfile = { onPageChange(ProfilePage.About) },
+                        onBusy = { isSaving = it }
                     )
                 }
 
                 ProfilePage.Settings -> {
                     PageHeader("Inställningar", onBack = { goBack() })
-                    BlockedPeopleRow(safety)
-                    ResetExamplesRow(onReset)
+                    if (admin != null && members.status.admin) {
+                        ProfileRow(
+                            "Anmälningar", "Läs anmälningar och stäng av konton",
+                            onClick = { onPageChange(ProfilePage.Reports) }
+                        )
+                    }
+                    BlockedPeopleRow(blocked, onUnblock)
+                    ProfileRow("Trygghet", "Råd när du träffar nya människor") { showLegalText(LegalText.Safety) }
+                    if (SHOW_EXAMPLE_PROFILES) ResetExamplesRow(onReset)
+                    LegalLink("Användarvillkor") { showLegalText(LegalText.Terms) }
+                    LegalLink("Integritetspolicy") { showLegalText(LegalText.Privacy) }
                     OutlineButton("Logga ut", onClick = onLogout)
                     ProfileRow(
                         "Radera konto", "Tar bort din profil och allt vi har sparat om dig",
                         onClick = { onPageChange(ProfilePage.DeleteAccount) }
                     )
+                }
+
+                ProfilePage.Reports -> {
+                    PageHeader("Anmälningar", onBack = { goBack() }, backLabel = "Inställningar")
+                    if (admin != null) ReportsContent(admin, loadMember)
                 }
 
                 ProfilePage.DeleteAccount -> {
@@ -254,12 +251,13 @@ internal fun ProfileScreen(
     }
 }
 
-// Startsidan med bild, namn och de tre valen
+// Startsidan med bild, namn och valen
 @Composable
 private fun ProfileHome(
     profile: ProfileDraft,
     age: Int?,
     search: SearchPreferences,
+    visibility: MemberStatus,
     isLoading: Boolean,
     loadFailed: Boolean,
     notSynced: Boolean,
@@ -287,7 +285,8 @@ private fun ProfileHome(
                 nameAndAge(profile.displayName.ifBlank { "Ditt namn" }, age),
                 color = Cream, fontFamily = FontFamily.Serif, fontSize = 27.sp, textAlign = TextAlign.Center
             )
-            if (profile.city.isNotBlank()) Text(profile.city, color = DustyRose, fontSize = 16.sp)
+            val place = placeOf(profile)
+            if (place.isNotEmpty()) Text(place, color = DustyRose, fontSize = 16.sp)
         }
         ProfileProgressCard(profile, onOpen = { onOpen(ProfilePage.About) })
         ProfileRow(
@@ -298,7 +297,11 @@ private fun ProfileHome(
 
     ProfileRow("Vem jag söker", searchSummary(search), matchesIcon, onClick = { onOpen(ProfilePage.Search) })
     ProfileRow(
-        "Inställningar", "Blockerade personer och utloggning", settingsIcon,
+        "Synlig för andra", visibilitySummary(visibility), visibleIcon,
+        onClick = { onOpen(ProfilePage.Visibility) }
+    )
+    ProfileRow(
+        "Inställningar", "Trygghet, villkor och utloggning", settingsIcon,
         onClick = { onOpen(ProfilePage.Settings) }
     )
 
@@ -354,7 +357,11 @@ private fun AboutFields(
         "Använd gärna bara ditt förnamn. Din e-postadress visas inte.",
         color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
     )
+    Text("Jag är", color = RoseGold, fontSize = 18.sp)
+    ChoiceRow(Gender.entries, draft.gender, { it.label }, enabled) { onChange(draft.copy(gender = it)) }
     ProfileField("Ort (valfritt)", draft.city, 80, enabled) { onChange(draft.copy(city = it)) }
+    Text("Län (valfritt)", color = RoseGold, fontSize = 18.sp)
+    CountyField(draft.county, emptyLabel = "Inget valt", enabled = enabled) { onChange(draft.copy(county = it)) }
     ProfileField("Presentation (valfritt)", draft.introduction, 500, enabled, multiline = true) {
         onChange(draft.copy(introduction = it))
     }
@@ -390,7 +397,8 @@ private fun ProfilePreview(profile: ProfileDraft, age: Int?, goal: RelationshipG
                     nameAndAge(profile.displayName, age),
                     color = Cream, fontFamily = FontFamily.Serif, fontSize = 27.sp
                 )
-                if (profile.city.isNotBlank()) Text(profile.city, color = Cream, fontSize = 17.sp)
+                val place = placeOf(profile)
+                if (place.isNotEmpty()) Text(place, color = Cream, fontSize = 17.sp)
                 Text("Söker ${goal.label.lowercase()}", color = RoseGold, fontSize = 17.sp)
                 if (profile.introduction.isNotBlank()) {
                     Text(profile.introduction, color = Cream, fontSize = 17.sp, lineHeight = 25.sp)
@@ -409,66 +417,9 @@ private fun ProfilePreview(profile: ProfileDraft, age: Int?, goal: RelationshipG
 // Namnet med åldern efter, om den är känd
 private fun nameAndAge(name: String, age: Int?): String = if (age == null) name else "$name, $age"
 
-// Tillbaka och rubrik högst upp på undersidorna
-@Composable
-private fun PageHeader(title: String, onBack: () -> Unit, backLabel: String = "Min profil") {
-    Column {
-        TextButton(
-            onClick = onBack,
-            contentPadding = PaddingValues(0.dp),
-            modifier = Modifier.heightIn(min = 48.dp)
-        ) {
-            Text("‹ $backLabel", color = RoseGold, fontSize = 17.sp)
-        }
-        Text(title, color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
-    }
-}
-
-// Felmeddelande. Utan text visas ingenting.
-@Composable
-private fun ProfileError(text: String) {
-    if (text.isNotEmpty()) Text(text, color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp)
-}
-
-// Ruta med en kort förklaring
-@Composable
-private fun ProfileNote(text: String) {
-    Surface(color = Bordeaux, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-        Text(text, color = DustyRose, fontSize = 16.sp, lineHeight = 23.sp, modifier = Modifier.padding(16.dp))
-    }
-}
-
-// Guldfärgad huvudknapp
-@Composable
-private fun GoldButton(text: String, enabled: Boolean = true, onClick: () -> Unit) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = RoseGold,
-            contentColor = Burgundy,
-            disabledContainerColor = RoseGold.copy(alpha = 0.6f),
-            disabledContentColor = Burgundy
-        )
-    ) {
-        Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-// Knapp med ram för det som inte är huvudvalet
-@Composable
-private fun OutlineButton(text: String, onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.5.dp, RoseGold)
-    ) {
-        Text(text, color = RoseGold, fontSize = 18.sp)
-    }
-}
+// Orten och länet, till exempel "Malmö, Skåne"
+private fun placeOf(profile: ProfileDraft): String =
+    listOf(profile.city, profile.county).filter { it.isNotBlank() }.distinct().joinToString(", ")
 
 // Textfält med rubrik och räknare för antal tecken
 @Composable

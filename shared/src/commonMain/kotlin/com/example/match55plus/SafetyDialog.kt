@@ -130,12 +130,12 @@ private fun SafetyTextButton(text: String, onClick: () -> Unit) {
 
 // Raden under Inställningar som visar blockerade personer och låter användaren ångra sig
 @Composable
-internal fun BlockedPeopleRow(store: SafetyStore) {
+internal fun BlockedPeopleRow(blocked: List<BlockedPerson>, onUnblock: (BlockedPerson) -> Unit) {
     var showList by remember { mutableStateOf(false) }
 
     ProfileRow(
         title = "Blockerade personer",
-        description = when (val count = store.blocked.size) {
+        description = when (val count = blocked.size) {
             0 -> "Ingen är blockerad"
             1 -> "1 person"
             else -> "$count personer"
@@ -152,17 +152,17 @@ internal fun BlockedPeopleRow(store: SafetyStore) {
             },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    if (store.blocked.isEmpty()) {
+                    if (blocked.isEmpty()) {
                         Text("Du har inte blockerat någon.", color = Cream, fontSize = 17.sp)
                     }
-                    store.blocked.forEach { profile ->
+                    blocked.forEach { person ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                "${profile.name}, ${profile.age}",
+                                person.name,
                                 color = Cream, fontSize = 18.sp,
                                 modifier = Modifier.weight(1f)
                             )
-                            SafetyTextButton("Avblockera") { store.unblock(profile) }
+                            SafetyTextButton("Avblockera") { onUnblock(person) }
                         }
                     }
                 }

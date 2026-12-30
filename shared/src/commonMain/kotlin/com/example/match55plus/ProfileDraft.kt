@@ -14,7 +14,9 @@ data class ProfileDraft(
     val interests: String = "",
     val goal: RelationshipGoal? = null,
     val photoBase64: String? = null,
-    val pendingSync: Boolean = false
+    val pendingSync: Boolean = false,
+    val gender: Gender? = null,
+    val county: String = ""
 ) {
     // Tar bort onödiga mellanslag i början och slutet av texterna
     fun normalized() = copy(
@@ -36,7 +38,7 @@ data class ProfileDraft(
     }
 }
 
-// Utkast sparas per konto. Ingen profil publiceras genom denna tjänst.
+// Utkast sparas per konto. Det andra ser publiceras i MemberService.
 interface ProfileDraftStore {
     // Hämtar användarens utkast, eller null om det inte finns något
     suspend fun load(userId: String): ProfileDraft?

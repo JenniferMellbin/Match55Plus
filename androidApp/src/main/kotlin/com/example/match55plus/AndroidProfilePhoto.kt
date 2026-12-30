@@ -27,6 +27,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
+// Bildens längsta sida och hur stor den får vara som text. Samma gräns finns i firestore.rules.
+private const val PHOTO_SIZE = 900f
+private const val MAX_PHOTO_LENGTH = 400_000
+
 // Visar profilbilden och låter användaren välja, byta eller ta bort den
 @Composable
 fun AndroidProfilePhoto(photo: String?, editable: Boolean, onChange: (String?) -> Unit, onBusy: (Boolean) -> Unit) {
@@ -86,7 +90,7 @@ fun AndroidProfilePhoto(photo: String?, editable: Boolean, onChange: (String?) -
                     Text("Ta bort bilden", color = RoseGold)
                 }
             }
-            Text("Bilden sparas bara på den här enheten när du trycker på Spara.", color = DustyRose)
+            Text("Bilden sparas när du trycker på Spara. Andra ser den bara om din profil är synlig.", color = DustyRose)
         }
         error?.let { Text(it, color = Cream) }
     }
@@ -99,7 +103,7 @@ private fun readProfilePhoto(context: Context, uri: Uri): String {
     resolver.openInputStream(uri).use { BitmapFactory.decodeStream(requireNotNull(it), null, bounds) }
     require(bounds.outWidth > 0 && bounds.outHeight > 0)
     var sample = 1
-    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 1024) sample *= 2
+    while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2 * PHOTO_SIZE) sample *= 2
     val decoded = resolver.openInputStream(uri).use {
         requireNotNull(BitmapFactory.decodeStream(requireNotNull(it), null, BitmapFactory.Options().apply { inSampleSize = sample }))
     }
@@ -120,12 +124,17 @@ private fun readProfilePhoto(context: Context, uri: Uri): String {
         }
         val oriented = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
         try {
-            val scale = minOf(1f, 512f / maxOf(oriented.width, oriented.height))
+            val scale = minOf(1f, PHOTO_SIZE / maxOf(oriented.width, oriented.height))
             val small = Bitmap.createScaledBitmap(oriented, maxOf(1, (oriented.width * scale).toInt()), maxOf(1, (oriented.height * scale).toInt()), true)
             try {
-                val output = ByteArrayOutputStream()
-                check(small.compress(Bitmap.CompressFormat.JPEG, 85, output))
-                return Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                // Sänker kvaliteten lite i taget om bilden blir för stor
+                for (quality in listOf(82, 70, 55, 40)) {
+                    val output = ByteArrayOutputStream()
+                    check(small.compress(Bitmap.CompressFormat.JPEG, quality, output))
+                    val photo = Base64.encodeToString(output.toByteArray(), Base64.NO_WRAP)
+                    if (photo.length <= MAX_PHOTO_LENGTH) return photo
+                }
+                error("Bilden är för stor")
             } finally {
                 if (small !== oriented) small.recycle()
             }

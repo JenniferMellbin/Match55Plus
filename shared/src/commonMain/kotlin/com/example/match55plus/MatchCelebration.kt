@@ -6,7 +6,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -27,7 +26,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,7 +42,6 @@ import kotlin.math.sin
 import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 
 // Så lång tid tar det innan bild, text och knappar har kommit fram, i millisekunder
 private const val INTRO_LENGTH = 1000L
@@ -68,7 +65,7 @@ private data class Particle(
 // Visas när båda har valt varandra och går sedan tillbaka till Upptäck av sig själv
 @Composable
 internal fun MatchCelebration(
-    match: ExampleMatch,
+    match: Match,
     onMessage: () -> Unit,
     onContinue: () -> Unit
 ) {
@@ -167,11 +164,9 @@ internal fun MatchCelebration(
                             alpha = if (ring == 0f || ring == 1f) 0f else 0.8f * (1f - ring)
                         }.border(3.dp, RoseGold, CircleShape)
                     )
-                    Image(
-                        painterResource(profile.photos.first()),
+                    PersonPhoto(
+                        profile,
                         contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
                         modifier = Modifier.matchParentSize()
                             .graphicsLayer {
                                 scaleX = overshoot(phase(0f, 700f))

@@ -4,6 +4,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.toLocalDateTime
 
 // Längsta meddelandet som går att skriva
@@ -16,96 +17,109 @@ enum class ChatStatus(val label: String) {
     Sent("Skickat")
 }
 
+private val shortMonths = listOf("jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec")
+
 data class ChatMessage(
     val text: String,
     val sentAt: Instant,
-    val fromMe: Boolean = true
+    val fromMe: Boolean = true,
+
+    // Meddelandet är inte framme än, till exempel när nätet saknas
+    val pending: Boolean = false
 ) {
 
-    // Klockslaget som visas i samtalet, till exempel 21.05
-    val timeLabel: String
-        get() {
-            val time = sentAt.toLocalDateTime(TimeZone.currentSystemDefault())
-            return "${time.hour.toString().padStart(2, '0')}.${time.minute.toString().padStart(2, '0')}"
+    // Klockslaget, till exempel "21.05". Äldre meddelanden får även dagen.
+    fun timeLabel(
+        now: Instant = Clock.System.now(),
+        zone: TimeZone = TimeZone.currentSystemDefault()
+    ): String {
+        val time = sentAt.toLocalDateTime(zone)
+        val clock = "${time.hour.toString().padStart(2, '0')}.${time.minute.toString().padStart(2, '0')}"
+        val daysAgo = time.date.daysUntil(now.toLocalDateTime(zone).date)
+        return when {
+            daysAgo <= 0 -> clock
+            daysAgo == 1 -> "I går $clock"
+            else -> "${time.date.day} ${shortMonths[time.date.month.ordinal]} $clock"
         }
+    }
 }
 
-// Håller reda på exempelsamtalen. App.kt sparar dem på användarens konto.
-// Inget skickas till någon annan.
-class ChatStore {
+// Håller reda på samtalen med exempelpersoner. App.kt sparar dem på användarens konto.
+// Inget skickas till någon annan. Samtal mellan medlemmar finns i MemberStore.
+internal class ChatStore {
 
     private val conversations = mutableStateMapOf<String, List<ChatMessage>>()
 
-    // Namnen på dem som har skrivit något du inte har läst
-    private val unreadNames = mutableStateMapOf<String, Boolean>()
+    // De som har skrivit något du inte har läst
+    private val unreadIds = mutableStateMapOf<String, Boolean>()
 
     // Alla meddelanden till en person, det äldsta först
-    fun messagesWith(name: String): List<ChatMessage> = conversations[name].orEmpty()
+    fun messagesWith(id: String): List<ChatMessage> = conversations[id].orEmpty()
 
     // Lägger till ett meddelande. Tomma meddelanden ignoreras.
-    fun send(name: String, text: String, now: Instant = Clock.System.now()): Boolean {
+    fun send(id: String, text: String, now: Instant = Clock.System.now()): Boolean {
         val message = text.trim().take(MAX_MESSAGE_LENGTH)
         if (message.isEmpty()) return false
-        conversations[name] = messagesWith(name) + ChatMessage(message, now)
-        unreadNames.remove(name)
+        conversations[id] = messagesWith(id) + ChatMessage(message, now)
+        unreadIds.remove(id)
         return true
     }
 
     // Lägger till ett meddelande från den andra personen
-    fun receive(name: String, text: String, now: Instant = Clock.System.now()) {
-        conversations[name] = messagesWith(name) + ChatMessage(text, now, fromMe = false)
-        unreadNames[name] = true
+    fun receive(id: String, text: String, now: Instant = Clock.System.now()) {
+        conversations[id] = messagesWith(id) + ChatMessage(text, now, fromMe = false)
+        unreadIds[id] = true
     }
 
     // Tar bort hela samtalet
-    fun delete(name: String) {
-        conversations.remove(name)
-        unreadNames.remove(name)
+    fun delete(id: String) {
+        conversations.remove(id)
+        unreadIds.remove(id)
     }
 
     // Samtalen i den form som sparas på kontot
-    fun savedChats(): List<SavedChat> = conversations.map { (name, messages) ->
-        SavedChat(name, messages.takeLast(MAX_SAVED_MESSAGES), unreadNames[name] == true)
+    fun savedChats(): List<SavedChat> = conversations.map { (id, messages) ->
+        SavedChat(id, messages.takeLast(MAX_SAVED_MESSAGES), unreadIds[id] == true)
     }
 
     // Lägger tillbaka sparade samtal när användaren loggar in
     fun restore(saved: List<SavedChat>) {
         clear()
         saved.filter { it.messages.isNotEmpty() }.forEach { chat ->
-            conversations[chat.name] = chat.messages
-            if (chat.unread) unreadNames[chat.name] = true
+            conversations[chat.id] = chat.messages
+            if (chat.unread) unreadIds[chat.id] = true
         }
     }
 
     // Tar bort alla samtal
     fun clear() {
         conversations.clear()
-        unreadNames.clear()
+        unreadIds.clear()
     }
 
     // Anropas när samtalet öppnas
-    fun markAsRead(name: String) {
-        unreadNames.remove(name)
+    fun markAsRead(id: String) {
+        unreadIds.remove(id)
     }
 
     // Visar om det senaste meddelandet är oläst, läst eller skickat
-    fun statusWith(name: String): ChatStatus = when {
-        unreadNames[name] == true -> ChatStatus.Unread
-        messagesWith(name).lastOrNull()?.fromMe == true -> ChatStatus.Sent
+    fun statusWith(id: String): ChatStatus = when {
+        unreadIds[id] == true -> ChatStatus.Unread
+        messagesWith(id).lastOrNull()?.fromMe == true -> ChatStatus.Sent
         else -> ChatStatus.Read
     }
 
-    // Namnen man har skrivit till, det senaste samtalet först
-    fun recentNames(): List<String> =
-        conversations.entries
-            .sortedByDescending { it.value.last().sentAt }
-            .map { it.key }
+    // Matchningen tillsammans med det senaste meddelandet
+    fun conversationWith(match: Match): Conversation {
+        val id = match.profile.id
+        return Conversation(match, statusWith(id), messagesWith(id).lastOrNull())
+    }
 }
 
 // Maria skriver först när hon blir en matchning, för att visa hur Oläst ser ut
-internal fun ChatStore.addExampleMessage(match: ExampleMatch) {
-    val name = match.profile.name
-    if (name == "Maria" && messagesWith(name).isEmpty()) {
-        receive(name, "Hej! Jag älskar att dansa. Vilken musik tycker du om?")
+internal fun ChatStore.addExampleMessage(match: Match) {
+    val id = match.profile.id
+    if (id == "Maria" && messagesWith(id).isEmpty()) {
+        receive(id, "Hej! Jag älskar att dansa. Vilken musik tycker du om?")
     }
 }

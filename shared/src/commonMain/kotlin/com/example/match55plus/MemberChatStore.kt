@@ -1,17 +1,17 @@
 package com.example.match55plus
 
-// Så många av de senaste meddelandena sparas i varje samtal
+// Så många av de senaste meddelandena sparas i varje exempelsamtal
 const val MAX_SAVED_MESSAGES = 100
 
-// Ett samtal i den form som sparas på kontot
+// Ett exempelsamtal i den form som sparas på kontot
 data class SavedChat(
-    val name: String,
+    val id: String,
     val messages: List<ChatMessage>,
     val unread: Boolean = false
 )
 
-// Sparar exempelsamtalen privat på användarens konto.
-// Inget skickas till någon annan. Riktiga samtal mellan två medlemmar byggs senare.
+// Sparar samtalen med exempelpersoner privat på användarens konto.
+// Inget skickas till någon annan. Samtal mellan medlemmar finns i MemberService.
 interface MemberChatStore {
 
     // Hämtar samtalen, eller en tom lista för ett nytt konto

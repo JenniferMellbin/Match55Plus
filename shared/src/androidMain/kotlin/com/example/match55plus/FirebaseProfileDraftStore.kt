@@ -11,7 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
 
-/** Only profile text is stored in Firestore. Photos stay on the device. */
+/** The private draft: only text. The photo is published by FirebaseMemberService when the member says yes. */
 class FirebaseProfileDraftStore : ProfileDraftStore {
     private val auth get() = FirebaseAuth.getInstance()
     private val database get() = FirebaseFirestore.getInstance()
@@ -34,7 +34,9 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
             city = doc.getString("city").orEmpty(),
             introduction = doc.getString("introduction").orEmpty(),
             interests = doc.getString("interests").orEmpty(),
-            goal = RelationshipGoal.valueOf(requireNotNull(doc.getString("goal")))
+            goal = RelationshipGoal.valueOf(requireNotNull(doc.getString("goal"))),
+            gender = Gender.entries.find { it.name == doc.getString("gender") },
+            county = doc.getString("county").orEmpty()
         ).also { require(it.validationError() == null) }
     }
 
@@ -49,6 +51,8 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
             "introduction" to profile.introduction,
             "interests" to profile.interests,
             "goal" to requireNotNull(profile.goal).name,
+            "gender" to profile.gender?.name,
+            "county" to profile.county,
             // Kept null for compatibility with the deployed Firestore schema.
             "photoPath" to null,
             "updatedAt" to FieldValue.serverTimestamp()

@@ -10,7 +10,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 
-// Sparar samtalen i Firestore under memberChats/{användarens id}
+// Sparar exempelsamtalen i Firestore under memberChats/{användarens id}
 class FirebaseMemberChatStore : MemberChatStore {
 
     // Pekar ut användarens eget dokument i Firestore
@@ -22,12 +22,12 @@ class FirebaseMemberChatStore : MemberChatStore {
         val doc = document(userId).get().await()
         (doc.get("chats") as? List<*>).orEmpty().mapNotNull { item ->
             val chat = item as? Map<*, *>
-            val name = chat?.get("name") as? String
-            if (chat == null || name == null) {
+            val id = chat?.get("name") as? String
+            if (chat == null || id == null) {
                 null
             } else {
                 SavedChat(
-                    name = name,
+                    id = id,
                     messages = (chat["messages"] as? List<*>).orEmpty().mapNotNull { toMessage(it) },
                     unread = chat["unread"] == true
                 )
@@ -52,7 +52,7 @@ class FirebaseMemberChatStore : MemberChatStore {
         val data = mapOf(
             "chats" to chats.map { chat ->
                 mapOf(
-                    "name" to chat.name,
+                    "name" to chat.id,
                     "unread" to chat.unread,
                     "messages" to chat.messages.map {
                         mapOf(

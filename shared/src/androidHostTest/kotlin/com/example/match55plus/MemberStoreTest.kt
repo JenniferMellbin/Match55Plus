@@ -1,0 +1,178 @@
+package com.example.match55plus
+
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+
+class MemberStoreTest {
+    private val anna = Person(
+        id = "anna", name = "Anna", age = 66, city = "Malmö", about = "", interests = "",
+        goal = RelationshipGoal.Both, gender = Gender.Woman, county = "Skåne"
+    )
+    private val bo = anna.copy(id = "bo", name = "Bo", gender = Gender.Man)
+    private val service = FakeMemberService(listOf(bo, anna.copy(id = "cia", name = "Cia")))
+    private val store = MemberStore(service, "anna")
+
+    private fun match(id: String, last: ChatMessage? = null, readAt: Long? = null) = MemberMatch(
+        id, RelationshipGoal.Love, Instant.fromEpochSeconds(1), last, readAt?.let { Instant.fromEpochSeconds(it) }
+    )
+    private fun message(at: Long, fromMe: Boolean = false) =
+        ChatMessage("Hej", Instant.fromEpochSeconds(at), fromMe)
+
+    // Kör bakgrundsjobben tills villkoret stämmer, som när appen är öppen
+    private fun whileListening(job: suspend CoroutineScope.() -> Unit = { store.listen() }, until: () -> Boolean) =
+        runBlocking {
+            launch { job() }
+            withTimeout(5_000) {
+                while (!until()) {
+                    Snapshot.sendApplyNotifications()
+                    delay(5)
+                }
+            }
+            coroutineContext.cancelChildren()
+        }
+
+    @Test
+    fun profileNeedsNameAgeAndGenderToBeShown() {
+        val draft = ProfileDraft(displayName = " Anna ", city = "Malmö", gender = Gender.Woman)
+        assertNull(draft.copy(displayName = " ").publicProfile("anna", 66, RelationshipGoal.Love))
+        assertNull(draft.copy(gender = null).publicProfile("anna", 66, RelationshipGoal.Love))
+        assertNull(draft.publicProfile("anna", null, RelationshipGoal.Love))
+        val shown = assertNotNull(draft.publicProfile("anna", 66, RelationshipGoal.Love))
+        assertEquals("Anna, 66", shown.nameAndAge)
+        assertEquals("", shown.photoId)
+        assertFalse(photoIdOf("bild 1") == photoIdOf("bild 2"))
+    }
+
+    @Test
+    fun consentIsSavedBeforeTheProfileIsShown() = runBlocking {
+        store.publish(anna, "bild", visible = true)
+        assertEquals(listOf("consent", "publish visible photo"), service.calls)
+        assertTrue(store.status.visible)
+
+        // Samma profil skickas inte igen, men en ändring gör det
+        store.update(anna, "bild")
+        assertEquals(2, service.calls.size)
+        store.update(anna.copy(city = "Lund"), "bild")
+        assertEquals("publish visible", service.calls.last())
+    }
+
+    @Test
+    fun nothingIsPublishedWithoutConsent() = runBlocking {
+        store.update(anna, null)
+        assertTrue(service.calls.isEmpty())
+    }
+
+    @Test
+    fun peopleAreOnlyLoadedForVisibleMembers() {
+        runBlocking { store.publish(anna, null, visible = true) }
+        whileListening({ store.keepPeopleLoaded { store.people.size < 5 } }) { store.people.size == 2 }
+        assertEquals(listOf("bo", "cia"), store.people.map { it.id })
+
+        // Den som har blockerat dig och den du har matchat med visas inte
+        service.blockers.value = setOf("cia")
+        service.matches.value = listOf(match("bo"))
+        whileListening { store.people.isEmpty() }
+        assertEquals(listOf("Bo"), store.conversations.map { it.match.profile.name })
+    }
+
+    @Test
+    fun conversationsShowWhatIsNewAndUnread() {
+        service.matches.value = listOf(
+            match("bo"),
+            match("cia", message(10), readAt = 5),
+            match("dan", message(10), readAt = 20),
+            match("eva", message(10, fromMe = true), readAt = 10)
+        )
+        whileListening { store.conversations.size == 4 }
+        val chats = store.conversations.associateBy { it.id }
+        assertTrue(chats.getValue("bo").isNew)
+        assertEquals(ChatStatus.Unread, chats.getValue("cia").status)
+        assertEquals(ChatStatus.Read, chats.getValue("dan").status)
+        assertEquals(ChatStatus.Sent, chats.getValue("eva").status)
+
+        // Dan finns inte kvar bland medlemmarna
+        assertTrue(chats.getValue("dan").match.profile.hasLeft)
+        assertEquals("Tidigare medlem", chats.getValue("dan").match.profile.nameAndAge)
+    }
+
+    @Test
+    fun onlyNewThingsAreMarkedAsRead() {
+        service.matches.value = listOf(match("bo"), match("cia", message(10), readAt = 20))
+        whileListening { store.conversations.size == 2 }
+        runBlocking {
+            store.markAsRead("cia")
+            store.markAsRead("bo")
+        }
+        assertEquals(listOf("read bo"), service.calls)
+    }
+
+    @Test
+    fun choicesAreSentInOrderAndOnlyOnce() {
+        val discovery = DiscoveryStore()
+        discovery.choose(bo, RelationshipGoal.Love)
+        discovery.choose(anna.copy(id = "cia"), null)
+        whileListening({ store.sendChoices({ discovery.unsentChoices }, discovery::markAsSent) }) {
+            discovery.unsentChoices.isEmpty()
+        }
+        assertEquals(listOf("choose bo Love", "choose cia null"), service.calls)
+    }
+
+    @Test
+    fun leavingHidesTheProfileAndRemovesMatches() {
+        runBlocking { store.publish(anna, null, visible = true) }
+        service.matches.value = listOf(match("bo"))
+        whileListening { store.conversations.isNotEmpty() }
+        runBlocking { store.leave() }
+        assertNull(store.status.published)
+        assertFalse(store.status.visible)
+        assertTrue(store.conversations.isEmpty())
+    }
+}
+
+// Låtsas vara Firebase och skriver upp vad som skickas
+private class FakeMemberService(private val members: List<Person>) : MemberService {
+    val calls = mutableListOf<String>()
+    val matches = MutableStateFlow<List<MemberMatch>>(emptyList())
+    val blockers = MutableStateFlow<Set<String>>(emptySet())
+
+    override suspend fun loadStatus(userId: String) = MemberStatus()
+    override suspend fun saveConsent(userId: String) { calls += "consent" }
+    override suspend fun publish(
+        userId: String, profile: Person, visible: Boolean, photo: String?, photoChanged: Boolean
+    ) {
+        calls += "publish" + (if (visible) " visible" else "") + (if (photoChanged) " photo" else "")
+    }
+    override suspend fun leave(userId: String) { calls += "leave" }
+    override suspend fun loadMembers(after: String?) = MemberPage(members, last = null)
+    override suspend fun loadMember(memberId: String) = members.find { it.id == memberId }
+        ?: members.first().takeIf { memberId == "eva" }?.copy(id = "eva")
+    override suspend fun loadPhoto(memberId: String): String? = null
+    override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) {
+        calls += "choose $memberId $goal"
+    }
+    override fun matches(userId: String): Flow<List<MemberMatch>> = matches
+    override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = MutableStateFlow(emptyList())
+    override suspend fun send(userId: String, memberId: String, text: String) { calls += "send $memberId $text" }
+    override suspend fun markAsRead(userId: String, memberId: String) { calls += "read $memberId" }
+    override suspend fun unmatch(userId: String, memberId: String) { calls += "unmatch $memberId" }
+    override fun blockedBy(userId: String): Flow<Set<String>> = blockers
+    override suspend fun block(userId: String, memberId: String) { calls += "block $memberId" }
+    override suspend fun unblock(userId: String, memberId: String) { calls += "unblock $memberId" }
+    override suspend fun report(userId: String, person: Person, reason: ReportReason, details: String) {
+        calls += "report ${person.id}"
+    }
+}
