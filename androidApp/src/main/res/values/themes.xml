@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="burgundy">#350D20</color>
+
+    <!-- Vinröd bakgrund från första stund, i stället för vit -->
+    <style name="Theme.Match55plus" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/burgundy</item>
+    </style>
+</resources>
