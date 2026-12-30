@@ -212,7 +212,7 @@ private fun MessageBubble(message: ChatMessage) {
         }
         Text(
             "${message.timeLabel} · ${if (fromMe) "Skickat" else "Exempelmeddelande"}",
-            color = DustyRose, fontSize = 14.sp
+            color = DustyRose, fontSize = 15.sp
         )
     }
 }

@@ -232,12 +232,7 @@ fun App(
             }
 
             if (restoringSession) {
-                Box(
-                    Modifier.fillMaxSize().background(Burgundy),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = RoseGold)
-                }
+                LoadingScreen()
                 return@MaterialTheme
             }
 
@@ -321,7 +316,8 @@ fun App(
                         onBack = {
                             currentScreen =
                                 registrationPreviousScreen
-                        }
+                        },
+                        backHandler = backHandler
                     )
                 }
 
@@ -345,11 +341,14 @@ fun App(
                                 signedInUser = user
                                 currentScreen = AppScreen.Discover
                             }
-                        }
+                        },
+                        backHandler = backHandler
                     )
                 }
                 AppScreen.Matches -> {
                     if (signedInUser?.emailVerified == true) {
+                        // Från flikarna går telefonens tillbakaknapp till Upptäck
+                        backHandler(true) { currentScreen = AppScreen.Discover }
                         MatchesScreen(
                             matches = discoveryStore.matches.filter { !safetyStore.isBlocked(it.profile) },
                             store = chatStore,
@@ -428,6 +427,7 @@ fun App(
                 AppScreen.Profile -> {
                     val user = signedInUser
                     if (user != null && user.emailVerified) {
+                        backHandler(profilePage == ProfilePage.Home) { currentScreen = AppScreen.Discover }
                         ProfileScreen(
                             user = user,
                             store = profileDraftStore,
@@ -472,7 +472,14 @@ fun App(
                 ActivityNotSavedBar(onRetry = { saveAttempt++ })
             }
             if (showNavigation) {
-                MainNavigation(currentScreen, onSelect = { currentScreen = it })
+                MainNavigation(
+                    selected = currentScreen,
+                    onSelect = { currentScreen = it },
+                    unreadCount = discoveryStore.matches.count {
+                        !safetyStore.isBlocked(it.profile) &&
+                                chatStore.statusWith(it.profile.name) == ChatStatus.Unread
+                    }
+                )
             }
             }
         }
@@ -703,9 +710,9 @@ fun LoginScreen(
             text = "Genom att fortsätta godkänner du våra " +
                     "användarvillkor och vår integritetspolicy.",
             color = DustyRose,
-            fontSize = 12.sp,
+            fontSize = 15.sp,
             textAlign = TextAlign.Center,
-            lineHeight = 18.sp
+            lineHeight = 22.sp
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -714,7 +721,7 @@ fun LoginScreen(
         Text(
             text = "En mötesplats för dig som är 55+",
             color = RoseGold,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             textAlign = TextAlign.Center
         )
 

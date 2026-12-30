@@ -36,7 +36,10 @@ import kotlinx.coroutines.launch
 
 // Appens registreringsskärm
 @Composable
-fun RegistrationScreen(onBack: () -> Unit) {
+fun RegistrationScreen(
+    onBack: () -> Unit,
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> }
+) {
 
     // Hämtar appens autentiseringstjänst
     val authService = LocalAuthService.current
@@ -74,6 +77,44 @@ fun RegistrationScreen(onBack: () -> Unit) {
     var registrationComplete by remember { mutableStateOf(false) }
 
     val formEnabled = !isLoading && !registrationComplete
+
+    // Frågar först om något redan är ifyllt, så att det inte försvinner av misstag
+    var confirmLeave by remember { mutableStateOf(false) }
+    val hasInput = !registrationComplete && (
+            firstName.isNotBlank() || lastName.isNotBlank() || email.isNotBlank() ||
+                    password.isNotEmpty() || birthYear != null
+            )
+
+    // Går tillbaka till sidan innan
+    fun leave() {
+        if (isLoading) return
+        if (hasInput) confirmLeave = true else onBack()
+    }
+
+    backHandler(true) { leave() }
+
+    if (confirmLeave) {
+        AlertDialog(
+            onDismissRequest = { confirmLeave = false },
+            containerColor = Bordeaux,
+            title = { Text("Vill du lämna sidan?", color = RoseGold, fontFamily = FontFamily.Serif) },
+            text = { Text("Det du har skrivit försvinner.", color = Cream, fontSize = 17.sp) },
+            confirmButton = {
+                TextButton(onClick = { confirmLeave = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Stanna kvar", color = RoseGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        confirmLeave = false
+                        onBack()
+                    },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { Text("Lämna", color = RoseGold, fontSize = 17.sp) }
+            }
+        )
+    }
 
     // Skapar ett giltigt födelsedatum
     val birthDate = createBirthDate(
@@ -131,7 +172,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
         // Tillbaka till föregående skärm
         TextButton(
-            onClick = onBack,
+            onClick = { leave() },
             enabled = !isLoading,
             modifier = Modifier.align(Alignment.Start)
         ) {
@@ -263,7 +304,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
         Text(
             text = "Du måste vara minst 55 år för att bli medlem.",
             color = DustyRose,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -288,7 +329,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
                 } else {
                     Color(0xFFFFAAAA)
                 },
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -321,7 +362,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
         Text(
             text = "Lösenordet ska innehålla minst 8 tecken.",
             color = DustyRose,
-            fontSize = 13.sp,
+            fontSize = 15.sp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 6.dp)
@@ -365,7 +406,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
             Text(
                 text = "Jag godkänner användarvillkoren och integritetspolicyn.",
                 color = Cream,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 lineHeight = 20.sp
             )
         }
@@ -378,7 +419,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
             Text(
                 text = errorMessage,
                 color = Color(0xFFFFAAAA),
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 textAlign = TextAlign.Center
             )
         }
@@ -597,7 +638,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
 
             // Tillbaka när registreringen är klar
             Button(
-                onClick = onBack,
+                onClick = { leave() },
                 enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -623,7 +664,7 @@ fun RegistrationScreen(onBack: () -> Unit) {
         if (!registrationComplete) {
 
             OutlinedButton(
-                onClick = onBack,
+                onClick = { leave() },
                 enabled = !isLoading,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -746,7 +787,7 @@ fun BirthDateDropdown(
                 Text(
                     text = "▼",
                     color = RoseGold,
-                    fontSize = 14.sp
+                    fontSize = 15.sp
                 )
             }
         }
@@ -925,7 +966,7 @@ fun RegistrationPasswordField(
                 Text(
                     text = if (passwordVisible) "Dölj" else "Visa",
                     color = RoseGold,
-                    fontSize = 13.sp
+                    fontSize = 15.sp
                 )
             }
         },

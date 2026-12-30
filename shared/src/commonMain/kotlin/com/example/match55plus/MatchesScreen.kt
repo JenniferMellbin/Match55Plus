@@ -60,7 +60,7 @@ internal fun MatchesScreen(
             Spacer(Modifier.height(4.dp))
             Text(
                 "AI-exempelprofiler · Inget skickas till riktiga personer",
-                color = DustyRose, fontSize = 14.sp
+                color = DustyRose, fontSize = 15.sp
             )
             Spacer(Modifier.height(22.dp))
             SectionTitle("Nya matchningar")

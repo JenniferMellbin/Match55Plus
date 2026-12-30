@@ -553,7 +553,7 @@ internal fun DiscoverScreen(
                     Text(
                         text = "Kommer snart när platsuppgifter finns tillgängliga.",
                         color = DustyRose,
-                        fontSize = 13.sp
+                        fontSize = 15.sp
                     )
 
                     TextButton(

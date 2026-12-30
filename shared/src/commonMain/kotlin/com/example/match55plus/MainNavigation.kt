@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 internal val profileIcon = ImageVector.Builder(
     "Min profil", 24.dp, 24.dp, 24f, 24f
@@ -73,7 +74,8 @@ internal val matchesIcon = ImageVector.Builder(
 @Composable
 fun MainNavigation(
     selected: AppScreen,
-    onSelect: (AppScreen) -> Unit
+    onSelect: (AppScreen) -> Unit,
+    unreadCount: Int = 0
 ) {
     Column(
         modifier = Modifier.background(Burgundy)
@@ -114,15 +116,28 @@ fun MainNavigation(
                         }
                     },
                     icon = {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = label,
-                            modifier = Modifier.size(24.dp)
-                        )
+                        // Antalet olästa samtal visas bara på Matchningar
+                        val unread = if (screen == AppScreen.Matches) unreadCount else 0
+                        BadgedBox(
+                            badge = {
+                                if (unread > 0) {
+                                    Badge(containerColor = Raspberry, contentColor = Cream) {
+                                        Text(if (unread > 9) "9+" else "$unread", fontSize = 13.sp)
+                                    }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = if (unread > 0) "$label, $unread olästa samtal" else label,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
                     },
                     label = {
                         Text(
                             text = label,
+                            fontSize = 14.sp,
                             maxLines = 1,
                             softWrap = false
                         )

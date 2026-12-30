@@ -36,6 +36,11 @@ internal fun LoadActivityScreen(
         }
     }
 
+    if (!failed) {
+        LoadingScreen()
+        return
+    }
+
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
             .verticalScroll(rememberScrollState())
@@ -43,17 +48,12 @@ internal fun LoadActivityScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        if (failed) {
-            BirthDateMessage(
-                title = "Något gick fel",
-                text = "Vi kunde inte hämta dina uppgifter. Kontrollera anslutningen och försök igen."
-            )
-            BirthDatePrimaryButton("Försök igen") { attempt++ }
-            BirthDateSecondaryButton("Logga ut", onClick = onLogout)
-        } else {
-            CircularProgressIndicator(color = RoseGold)
-            Text("Hämtar dina uppgifter…", color = Cream, fontSize = 17.sp)
-        }
+        BirthDateMessage(
+            title = "Något gick fel",
+            text = "Vi kunde inte hämta dina uppgifter. Kontrollera anslutningen och försök igen."
+        )
+        BirthDatePrimaryButton("Försök igen") { attempt++ }
+        BirthDateSecondaryButton("Logga ut", onClick = onLogout)
     }
 }
 

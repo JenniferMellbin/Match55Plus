@@ -103,6 +103,11 @@ fun BirthDateScreen(
         }
     }
 
+    if (step == BirthDateStep.Loading) {
+        LoadingScreen()
+        return
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -116,10 +121,7 @@ fun BirthDateScreen(
         Text("Match55+", color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 24.sp)
 
         when (step) {
-            BirthDateStep.Loading -> {
-                Spacer(Modifier.height(80.dp))
-                CircularProgressIndicator(color = RoseGold)
-            }
+            BirthDateStep.Loading -> Unit
 
             BirthDateStep.LoadFailed -> {
                 Spacer(Modifier.height(48.dp))

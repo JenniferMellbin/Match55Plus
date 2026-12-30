@@ -49,7 +49,7 @@ internal fun ConversationRow(
                         fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
                         modifier = Modifier.weight(1f)
                     )
-                    Text(lastMessage.timeLabel, color = DustyRose, fontSize = 14.sp)
+                    Text(lastMessage.timeLabel, color = DustyRose, fontSize = 15.sp)
                 }
 
                 // En rad av meddelandet. Resten ersätts med tre punkter.

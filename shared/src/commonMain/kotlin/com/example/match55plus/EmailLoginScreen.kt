@@ -33,7 +33,8 @@ import match55plus.shared.generated.resources.match55_logo
 fun EmailLoginScreen(
     onBack: () -> Unit,
     onRegisterClick: () -> Unit,
-    onLoginSuccess: (AuthUser) -> Unit
+    onLoginSuccess: (AuthUser) -> Unit,
+    backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> }
 ) {
 
     val authService = LocalAuthService.current
@@ -41,6 +42,9 @@ fun EmailLoginScreen(
     var isLoading by remember { mutableStateOf(false) }
     var loggedInUser by remember { mutableStateOf<AuthUser?>(null) }
     val formEnabled = !isLoading && loggedInUser == null
+
+    // Telefonens tillbakaknapp gör samma sak som Tillbaka
+    backHandler(true) { if (!isLoading) onBack() }
 
     // Användarens inloggningsuppgifter
     var email by remember { mutableStateOf("") }
@@ -188,7 +192,7 @@ fun EmailLoginScreen(
             Text(
                 text = errorMessage,
                 color = Color(0xFFFFAAAA),
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 textAlign = TextAlign.Center
             )
         }
@@ -201,7 +205,7 @@ fun EmailLoginScreen(
             Text(
                 text = infoMessage,
                 color = DustyRose,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 textAlign = TextAlign.Center
             )
         }
@@ -337,7 +341,7 @@ fun EmailLoginScreen(
         Text(
             text = "En mötesplats för dig som är 55+",
             color = RoseGold,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             textAlign = TextAlign.Center
         )
 
@@ -390,7 +394,7 @@ fun EmailLoginScreen(
                         Text(
                             text = resetError,
                             color = Color(0xFFFFAAAA),
-                            fontSize = 13.sp
+                            fontSize = 15.sp
                         )
                     }
                 }
