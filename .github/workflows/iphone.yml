@@ -1,0 +1,103 @@
+# Bygger iPhone-versionen på en Mac hos GitHub och tar skärmbilder i en iPhone-simulator.
+# Bilderna hamnar i grenen iphone-bilder. Kan också startas för hand under fliken Actions.
+name: iPhone
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "shared/**"
+      - "iosApp/**"
+      - "gradle/**"
+      - "**/*.gradle.kts"
+      - ".github/workflows/iphone.yml"
+
+# Behövs för att kunna spara bilderna i grenen iphone-bilder
+permissions:
+  contents: write
+
+concurrency:
+  group: iphone
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: "21"
+          cache: gradle
+
+      - uses: actions/cache@v5
+        with:
+          path: ~/.konan
+          key: konan-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      # Macen hos GitHub har mindre minne än inställningarna i projektet räknar med
+      - name: Anpassa minnet
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx3500M -Dfile.encoding=UTF-8"
+            echo "kotlin.daemon.jvmargs=-Xmx2500M"
+            echo "org.gradle.workers.max=2"
+          } >> ~/.gradle/gradle.properties
+
+      - name: Bygg appen
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -version
+          xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/xcodebuild.log | grep -E "^e: |error:|warning: unre|BUILD|FAILED|> Task .*(link|compile)" || true
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Ta skärmbilder
+        run: |
+          mkdir -p shots
+          APP=$(find build/ios/Build/Products -maxdepth 2 -name "*.app" | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$APP/Info.plist")
+          PHONE=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          groups = json.load(sys.stdin)['devices']
+          phones = [(runtime, d['name'], d['udid']) for runtime, ds in groups.items() if 'iOS' in runtime
+                    for d in ds if d['name'].startswith('iPhone')]
+          wanted = [p for p in phones if p[1] == 'iPhone 17'] or phones
+          print(sorted(wanted)[-1][2])")
+          xcrun simctl boot "$PHONE"
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl status_bar "$PHONE" override --time 9:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          xcrun simctl install "$PHONE" "$APP"
+          for page in Welcome Discover Matches Profile; do
+            SIMCTL_CHILD_MATCH55_DEMO=$page xcrun simctl launch --terminate-running-process "$PHONE" "$BUNDLE"
+            sleep 15
+            xcrun simctl io "$PHONE" screenshot "shots/$page.png"
+          done
+          ls -la shots
+
+      - name: Spara bilderna i grenen iphone-bilder
+        run: |
+          cd shots
+          echo "Skärmbilder från iPhone-simulatorn, gjorda av .github/workflows/iphone.yml. Bygget: ${GITHUB_SHA}" > README.md
+          git init -q -b iphone-bilder
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Skärmbilder från iPhone"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" iphone-bilder
+
+      - name: Spara loggen om något gick fel
+        if: failure()
+        run: |
+          mkdir -p fel && cd fel
+          grep -nE "^e: |error:|FAILED|What went wrong|Exception|\* " ../build/xcodebuild.log | tail -150 > README.md || true
+          tail -400 ../build/xcodebuild.log > slutet.txt || true
+          git init -q -b iphone-fel
+          git add .
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Logg från iPhone-bygget"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" iphone-fel

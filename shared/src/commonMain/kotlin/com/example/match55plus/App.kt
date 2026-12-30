@@ -74,7 +74,9 @@ fun App(
     activityStore: MemberActivityStore? = null,
     memberChatStore: MemberChatStore? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
-    profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
+    profilePhoto: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> },
+    // Sidan som öppnas när en sparad inloggning gäller. Bara skärmbilderna för iPhone ändrar den.
+    startScreen: AppScreen = AppScreen.Discover
 ) {
     var currentScreen by remember {
         mutableStateOf(AppScreen.Welcome)
@@ -218,7 +220,7 @@ fun App(
             when (val result = restoreSession(authService)) {
                 is StartResult.SignedIn -> {
                     signedInUser = result.user
-                    currentScreen = AppScreen.Discover
+                    currentScreen = startScreen
                 }
                 StartResult.LoginNeeded -> currentScreen = AppScreen.EmailLogin
                 // Inloggningen finns kvar, så användaren får försöka igen
