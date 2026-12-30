@@ -46,6 +46,17 @@ internal val editIcon = ImageVector.Builder("Ändra", 24.dp, 24.dp, 24f, 24f).ap
     }
 }.build()
 
+// Plus, för saker som saknas i profilen
+internal val plusIcon = ImageVector.Builder("Lägg till", 24.dp, 24.dp, 24f, 24f).apply {
+    path(
+        fill = null, stroke = SolidColor(Color.Black),
+        strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round
+    ) {
+        moveTo(12f, 5f); lineTo(12f, 19f)
+        moveTo(5f, 12f); lineTo(19f, 12f)
+    }
+}.build()
+
 // En bred rad med rubrik, förklaring och pil
 @Composable
 internal fun ProfileRow(

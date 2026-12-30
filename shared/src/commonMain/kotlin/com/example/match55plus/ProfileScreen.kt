@@ -273,6 +273,7 @@ private fun ProfileHome(
             )
             if (profile.city.isNotBlank()) Text(profile.city, color = DustyRose, fontSize = 16.sp)
         }
+        ProfileProgressCard(profile, onOpen = { onOpen(ProfilePage.About) })
         ProfileRow(
             "Om mig", "Bild, namn, ort, presentation och intressen", profileIcon,
             onClick = { onOpen(ProfilePage.About) }
