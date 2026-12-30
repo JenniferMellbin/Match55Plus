@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,8 +67,14 @@ data class SearchPreferences(
     }
 }
 
-// Avstånden som går att välja, i kilometer
-internal val distances = listOf(20, 50, 100, 200)
+// Reglaget går från 1 till 50 mil. Längst till höger betyder hela Sverige.
+private const val LONGEST_DISTANCE = 50
+private const val WHOLE_SWEDEN = LONGEST_DISTANCE + 1
+
+// Gör om reglagets läge till kilometer och tillbaka
+internal fun distanceAt(position: Int): Int = if (position >= WHOLE_SWEDEN) 0 else position * 10
+internal fun positionOf(kilometers: Int): Int =
+    if (kilometers == 0) WHOLE_SWEDEN else (kilometers / 10).coerceIn(1, LONGEST_DISTANCE)
 
 // Avståndet i mil, till exempel "5 mil"
 private fun distanceLabel(kilometers: Int): String =
@@ -126,14 +134,13 @@ internal fun <T> ChoiceRow(
     }
 }
 
-// Fälten för vad man söker, vem man vill träffa, ålder, var man bor och hur långt bort andra får bo.
-// Används både i Min profil och i filtret.
+// Fälten för vad man söker, vem man vill träffa, ålder och hur långt bort andra får bo.
+// home är orten från Om mig. Används både i Min profil och i filtret.
 @Composable
 internal fun SearchFields(
     search: SearchPreferences,
     onChange: (SearchPreferences) -> Unit,
-    home: ProfileDraft,
-    onHomeChange: (city: String, county: String) -> Unit
+    home: Place?
 ) {
 
     // Reglaget rör sig fritt och åldern sparas först när man släpper det
@@ -183,17 +190,48 @@ internal fun SearchFields(
                 inactiveTrackColor = DustyRose.copy(alpha = 0.4f)
             )
         )
-        Text("Var bor du?", color = RoseGold, fontSize = 18.sp)
-        PlaceField(home.city, home.county, onChange = onHomeChange)
-        Spacer(Modifier.height(6.dp))
         Text("Hur långt bort får andra bo?", color = RoseGold, fontSize = 18.sp)
-        ChoiceRow(distances, search.maxDistance, ::distanceLabel) { onChange(search.copy(maxDistance = it)) }
-        ChoiceRow(listOf(0), search.maxDistance, ::distanceLabel) { onChange(search.copy(maxDistance = it)) }
-        if (search.maxDistance != 0 && findPlace(home.city, home.county) == null) {
+        DistanceSlider(search.maxDistance) { currentOnChange(currentSearch.copy(maxDistance = it)) }
+        if (home != null) {
+            Text("Räknat från ${home.name}", color = DustyRose, fontSize = 16.sp)
+        } else {
             Text(
-                "Välj din ort ovanför, så kan vi räkna ut avståndet.",
+                "Välj var du bor under Om mig, så kan vi räkna ut avståndet.",
                 color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp
             )
+        }
+    }
+}
+
+// Reglaget för avstånd. Dra åt vänster för nära och åt höger för längre bort.
+@Composable
+private fun DistanceSlider(kilometers: Int, onChange: (Int) -> Unit) {
+
+    // Texten följer med medan man drar, men valet sparas först när man släpper
+    var position by remember(kilometers) { mutableStateOf(positionOf(kilometers).toFloat()) }
+    val currentOnChange by rememberUpdatedState(onChange)
+    val chosen = distanceAt(position.roundToInt())
+
+    Column {
+        Text(
+            if (chosen == 0) "Hela Sverige" else "Högst ${distanceLabel(chosen)}",
+            color = Cream, fontSize = 20.sp, fontWeight = FontWeight.Bold
+        )
+        Slider(
+            value = position,
+            onValueChange = { position = it },
+            onValueChangeFinished = { currentOnChange(distanceAt(position.roundToInt())) },
+            valueRange = 1f..WHOLE_SWEDEN.toFloat(),
+            modifier = Modifier.semantics { contentDescription = "Hur långt bort andra får bo" },
+            colors = SliderDefaults.colors(
+                thumbColor = RoseGold,
+                activeTrackColor = RoseGold,
+                inactiveTrackColor = DustyRose.copy(alpha = 0.4f)
+            )
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("1 mil", color = DustyRose, fontSize = 15.sp)
+            Text("Hela Sverige", color = DustyRose, fontSize = 15.sp)
         }
     }
 }

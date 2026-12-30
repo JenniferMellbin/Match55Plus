@@ -50,4 +50,12 @@ class PlacesTest {
         // Utan egen ort går det inte att räkna, så då visas alla
         assertTrue(SearchPreferences(maxDistance = 20).matches(person, null))
     }
+
+    @Test
+    fun sliderEndsWithTheWholeOfSweden() {
+        assertEquals(10, distanceAt(1))
+        assertEquals(500, distanceAt(50))
+        assertEquals(0, distanceAt(51))
+        listOf(0, 10, 120, 500).forEach { assertEquals(it, distanceAt(positionOf(it))) }
+    }
 }

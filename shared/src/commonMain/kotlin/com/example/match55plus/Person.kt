@@ -69,6 +69,6 @@ internal fun ExampleProfile(
     interests = interests,
     goal = goal,
     gender = gender,
-    county = "Skåne",
+    county = findPlace(city, "")?.county.orEmpty(),
     example = ExampleDetails(photos, likesYouFor)
 )

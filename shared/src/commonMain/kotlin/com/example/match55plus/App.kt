@@ -214,20 +214,6 @@ fun App(
         currentScreen = AppScreen.Discover
     }
 
-    // Sparar en ny ort i Om mig, även när den ändras i filtret
-    fun changeHome(city: String, county: String) {
-        scope.launch {
-            try {
-                val saved = ownProfile.saved
-                ownProfile.save(saved.copy(city = city, county = county, goal = saved.goal ?: search.goal))
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Den gamla orten står kvar i fältet, så att det syns att den nya inte sparades
-            }
-        }
-    }
-
     // Kontot som har klarat ålderskontrollen
     var ageConfirmedFor by remember { mutableStateOf<String?>(null) }
 
@@ -602,8 +588,7 @@ fun App(
                             hasMatches = conversations.isNotEmpty(),
                             search = search,
                             onSearchChange = { search = it },
-                            own = ownProfile,
-                            onHomeChange = { city, county -> changeHome(city, county) },
+                            home = ownProfile.home,
                             onChoose = { person, goal ->
                                 // En exempelperson svarar direkt. Valet av en medlem skickas av KeepMembersUpdated.
                                 discoveryStore.choose(person, goal)?.let {
@@ -639,7 +624,6 @@ fun App(
                             onPageChange = { profilePage = it },
                             search = search,
                             onSearchChange = { search = it },
-                            onHomeChange = { city, county -> changeHome(city, county) },
                             blocked = safetyStore.blocked,
                             onUnblock = { unblock(it) },
                             onReset = { resetExamples() },

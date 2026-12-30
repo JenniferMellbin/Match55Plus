@@ -40,7 +40,6 @@ internal fun ProfileScreen(
     onPageChange: (ProfilePage) -> Unit,
     search: SearchPreferences,
     onSearchChange: (SearchPreferences) -> Unit,
-    onHomeChange: (city: String, county: String) -> Unit,
     blocked: List<BlockedPerson>,
     onUnblock: (BlockedPerson) -> Unit,
     onReset: () -> Unit,
@@ -161,7 +160,7 @@ internal fun ProfileScreen(
 
                 ProfilePage.Search -> {
                     PageHeader("Vem jag söker", onBack = { goBack() })
-                    SearchFields(search, onSearchChange, savedDraft, onHomeChange)
+                    SearchFields(search, onSearchChange, own.home)
                     ProfileNote(
                         "Valen sparas direkt. Andra ser om du söker kärlek eller vänskap, " +
                                 "men inte vem du vill träffa, åldern eller avståndet du valt."

@@ -106,8 +106,7 @@ internal fun DiscoverScreen(
     hasMatches: Boolean,
     search: SearchPreferences,
     onSearchChange: (SearchPreferences) -> Unit,
-    own: OwnProfile,
-    onHomeChange: (city: String, county: String) -> Unit,
+    home: Place?,
     onChoose: (Person, RelationshipGoal?) -> Unit,
     onShowMatches: () -> Unit,
     onShowVisibility: () -> Unit,
@@ -119,7 +118,7 @@ internal fun DiscoverScreen(
 
     // Alla som du inte har valt än, och de av dem som passar in på det du söker
     val remaining = people.filter { !store.hasChosen(it) && !safety.isBlocked(it) }
-    val filteredProfiles = remaining.filter { search.matches(it, own.home) }
+    val filteredProfiles = remaining.filter { search.matches(it, home) }
 
     // Den första i listan visas. När du väljer försvinner den och nästa kommer fram.
     val profile = filteredProfiles.firstOrNull()
@@ -557,7 +556,7 @@ internal fun DiscoverScreen(
                 ) {
 
                     // Samma val som under Vem jag söker i Min profil
-                    SearchFields(draftSearch, onChange = { draftSearch = it }, own.saved, onHomeChange)
+                    SearchFields(draftSearch, onChange = { draftSearch = it }, home)
 
                     TextButton(
                         onClick = {

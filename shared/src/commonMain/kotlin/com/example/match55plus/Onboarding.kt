@@ -139,9 +139,7 @@ internal fun OnboardingScreen(
                     Text("Intressen, välj upp till fem", color = RoseGold, fontSize = 18.sp)
                     InterestPicker(draft.interests, !busy) { update(draft.copy(interests = it)) }
                 }
-                GuideStep.Search -> SearchFields(search, onSearchChange, draft) { city, county ->
-                    update(draft.copy(city = city, county = county))
-                }
+                GuideStep.Search -> SearchFields(search, onSearchChange, own.home)
                 GuideStep.Visible -> {
                     VisibilityContent(
                         members = members,
