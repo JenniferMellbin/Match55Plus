@@ -67,6 +67,8 @@ fun AppPreview() {
 fun App(
     authService: AuthService? = null,
     socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
+    confirmSocialSignIn: (suspend (SocialProvider) -> Unit)? = null,
+    accountDataStore: AccountDataStore? = null,
     profileDraftStore: ProfileDraftStore? = null,
     birthDateStore: BirthDateStore? = null,
     activityStore: MemberActivityStore? = null,
@@ -177,6 +179,25 @@ fun App(
         signedInUser = null
         ageConfirmedFor = null
         currentScreen = AppScreen.Welcome
+    }
+
+    // Visar ett besked på välkomstskärmen när kontot är borta
+    var accountDeleted by remember { mutableStateOf(false) }
+
+    // Bekräftar att det är rätt person och raderar sedan uppgifterna och kontot
+    suspend fun deleteAccount(user: AuthUser, password: String): DeleteResult {
+        val auth = authService ?: return DeleteResult.NotFinished
+        val data = accountDataStore ?: return DeleteResult.NotFinished
+        val provider = auth.socialProvider()
+        val result = deleteMyAccount(user.uid, auth, data) {
+            if (provider == null) auth.confirmPassword(password).getOrThrow()
+            else checkNotNull(confirmSocialSignIn).invoke(provider)
+        }
+        if (result == DeleteResult.Done) {
+            accountDeleted = true
+            logout()
+        }
+        return result
     }
 
     var registrationPreviousScreen by remember {
@@ -438,6 +459,8 @@ fun App(
                             safety = safetyStore,
                             onReset = { resetExamples() },
                             onLogout = { logout() },
+                            loginProvider = authService?.socialProvider(),
+                            onDeleteAccount = { password -> deleteAccount(user, password) },
                             backHandler = backHandler,
                             photoContent = profilePhoto
                         )
@@ -445,6 +468,25 @@ fun App(
                         LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
                     }
                 }
+            }
+
+            if (accountDeleted) {
+                AlertDialog(
+                    onDismissRequest = { accountDeleted = false },
+                    containerColor = Bordeaux,
+                    title = { Text("Ditt konto är raderat", color = RoseGold, fontFamily = FontFamily.Serif) },
+                    text = {
+                        Text(
+                            "Alla dina uppgifter är borttagna. Tack för den här tiden, du är alltid välkommen tillbaka.",
+                            color = Cream, fontSize = 17.sp, lineHeight = 25.sp
+                        )
+                    },
+                    confirmButton = {
+                        TextButton(onClick = { accountDeleted = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                            Text("Okej", color = RoseGold, fontSize = 17.sp)
+                        }
+                    }
+                )
             }
 
             // Reklamsidan ligger ovanpå Upptäck tills användaren går vidare

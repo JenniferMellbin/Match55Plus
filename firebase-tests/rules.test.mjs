@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, setDoc, getDoc, collection, getDocs, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, getDoc, deleteDoc, collection, getDocs, serverTimestamp } from 'firebase/firestore';
 
 let env;
 const profile = (changes = {}) => ({
@@ -47,6 +47,18 @@ test('a new, unverified account can save its birth date once', async () => {
   await assertSucceeds(setDoc(target, birthDate()));
   await assertSucceeds(getDoc(target));
   await assertFails(setDoc(target, birthDate({ year: 1950 })));
+});
+test('a member can delete everything saved about them, and nobody else can', async () => {
+  const names = ['privateProfiles', 'memberActivity', 'memberChats', 'birthDates'];
+  await env.withSecurityRulesDisabled(async (context) => {
+    for (const name of names) await setDoc(doc(context.firestore(), `${name}/erin`), { saved: true });
+  });
+  const mine = env.authenticatedContext('erin', { email_verified: true }).firestore();
+  const others = [env.authenticatedContext('bob', { email_verified: true }), env.unauthenticatedContext()];
+  for (const name of names) {
+    for (const context of others) await assertFails(deleteDoc(doc(context.firestore(), `${name}/erin`)));
+    await assertSucceeds(deleteDoc(doc(mine, `${name}/erin`)));
+  }
 });
 test('a leap day birth date is accepted', async () => {
   const target = doc(env.authenticatedContext('leap').firestore(), 'birthDates/leap');

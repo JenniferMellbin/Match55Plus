@@ -28,16 +28,33 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
     private val auth get() = FirebaseAuth.getInstance()
     private var facebookCallbacks: CallbackManager? = null
 
-    // Startar inloggningen hos vald tjänst och översätter fel till svenska
-    suspend fun signIn(provider: SocialProvider): AuthUser {
+    // Startar inloggningen hos vald tjänst
+    suspend fun signIn(provider: SocialProvider): AuthUser = withSwedishErrors(provider) {
+        val result = when (provider) {
+            SocialProvider.Google -> auth.signInWithCredential(googleCredential()).await()
+            SocialProvider.Apple ->
+                (auth.pendingAuthResult ?: auth.startActivityForSignInWithProvider(activity, appleProvider())).await()
+            SocialProvider.Facebook -> auth.signInWithCredential(facebookCredential()).await()
+        }
+        val user = result.user ?: throw SocialLoginException("Inloggningen gav inget användarkonto.")
+        AuthUser(user.uid, user.email, user.isEmailVerified)
+    }
+
+    // Bekräftar det konto som redan är inloggat. Ett annat konto godkänns inte.
+    suspend fun confirm(provider: SocialProvider) = withSwedishErrors(provider) {
+        val user = auth.currentUser ?: throw SocialLoginException("Ingen användare är inloggad.")
+        when (provider) {
+            SocialProvider.Google -> user.reauthenticate(googleCredential()).await()
+            SocialProvider.Apple -> user.startActivityForReauthenticateWithProvider(activity, appleProvider()).await()
+            SocialProvider.Facebook -> user.reauthenticate(facebookCredential()).await()
+        }
+        Unit
+    }
+
+    // Översätter felen från tjänsterna till svenska
+    private suspend fun <T> withSwedishErrors(provider: SocialProvider, block: suspend () -> T): T {
         try {
-            val result = when (provider) {
-                SocialProvider.Google -> google()
-                SocialProvider.Apple -> apple()
-                SocialProvider.Facebook -> facebook()
-            }
-            val user = result.user ?: throw SocialLoginException("Inloggningen gav inget användarkonto.")
-            return AuthUser(user.uid, user.email, user.isEmailVerified)
+            return block()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: GetCredentialCancellationException) {
@@ -58,8 +75,8 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         }
     }
 
-    // Låter användaren välja Google-konto och loggar in det i Firebase
-    private suspend fun google(): AuthResult {
+    // Låter användaren välja Google-konto
+    private suspend fun googleCredential(): AuthCredential {
         val id = activity.resources.getIdentifier("default_web_client_id", "string", activity.packageName)
         val clientId = if (id != 0) activity.getString(id) else ""
         if (clientId.isBlank()) throw SocialLoginException("Google-inloggningen är inte färdigaktiverad ännu. Använd e-post så länge.")
@@ -70,21 +87,18 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
             throw SocialLoginException("Google kunde inte bekräfta inloggningen. Försök igen.")
         }
         val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
-        return auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        return GoogleAuthProvider.getCredential(token, null)
     }
 
-    // Öppnar Apples inloggningssida via Firebase
-    private suspend fun apple(): AuthResult {
-        val provider = OAuthProvider.newBuilder("apple.com")
-            .setScopes(listOf("email", "name"))
-            .addCustomParameter("locale", "sv")
-            .build()
-        return (auth.pendingAuthResult ?: auth.startActivityForSignInWithProvider(activity, provider)).await()
-    }
+    // Inställningar för Apples inloggningssida
+    private fun appleProvider(): OAuthProvider = OAuthProvider.newBuilder("apple.com")
+        .setScopes(listOf("email", "name"))
+        .addCustomParameter("locale", "sv")
+        .build()
 
-    // Loggar in med Facebook och skickar inloggningen vidare till Firebase
+    // Loggar in med Facebook
     @Suppress("DEPRECATION")
-    private suspend fun facebook(): AuthResult {
+    private suspend fun facebookCredential(): AuthCredential {
         val appId = activity.getString(R.string.facebook_app_id)
         val clientToken = activity.getString(R.string.facebook_client_token)
         if (appId.isBlank() || clientToken.isBlank()) {
@@ -129,7 +143,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
             facebookCallbacks = null
             manager.logOut()
         }
-        return auth.signInWithCredential(FacebookAuthProvider.getCredential(token)).await()
+        return FacebookAuthProvider.getCredential(token)
     }
 
     // Tar emot svaret från Facebooks inloggning. Returnerar true om det hörde hit.

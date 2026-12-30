@@ -12,7 +12,7 @@ service cloud.firestore {
         : timestamp.date(year + 55, month, day)) <= request.time + duration.value(1, 'd');
     }
     // Private birth date. Written once, also right after registration
-    // before the email is verified. It can't be changed from the app.
+    // before the email is verified. It can't be updated, only removed with the account.
     match /birthDates/{uid} {
       allow get: if request.auth != null && request.auth.uid == uid;
       allow create: if request.auth != null && request.auth.uid == uid
@@ -25,6 +25,8 @@ service cloud.firestore {
         && request.resource.data.day >= 1 && request.resource.data.day <= 31
         && atLeast55(request.resource.data.year, request.resource.data.month, request.resource.data.day)
         && request.resource.data.createdAt == request.time;
+      // Only used when the member deletes the whole account.
+      allow delete: if request.auth != null && request.auth.uid == uid;
     }
     // Private choices and blocks. Only the owner can read or change them.
     match /memberActivity/{uid} {

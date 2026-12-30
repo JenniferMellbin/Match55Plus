@@ -34,10 +34,12 @@ class MainActivity : ComponentActivity() {
 
         // Skapar autentiseringstjänsten för Android
         val authService = AndroidAuthService()
+        val localDrafts = AndroidProfileDraftStore(applicationContext)
         val profileDraftStore = SyncedProfileDraftStore(
-            local = AndroidProfileDraftStore(applicationContext),
+            local = localDrafts,
             remote = FirebaseProfileDraftStore()
         )
+        val accountDataStore = FirebaseAccountDataStore(localDrafts)
         val birthDateStore = FirebaseBirthDateStore()
         val activityStore = FirebaseMemberActivityStore()
         val memberChatStore = FirebaseMemberChatStore()
@@ -48,6 +50,8 @@ class MainActivity : ComponentActivity() {
             App(
                 authService = authService,
                 socialSignIn = socialSignIn::signIn,
+                confirmSocialSignIn = socialSignIn::confirm,
+                accountDataStore = accountDataStore,
                 profileDraftStore = profileDraftStore,
                 birthDateStore = birthDateStore,
                 activityStore = activityStore,

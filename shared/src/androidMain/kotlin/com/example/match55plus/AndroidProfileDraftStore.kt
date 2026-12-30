@@ -38,6 +38,11 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
         )
     }
 
+    // Tar bort utkastet och bilden från telefonen
+    suspend fun delete(userId: String) = withContext(Dispatchers.IO) {
+        fileFor(userId).delete()
+    }
+
     // Kontrollerar utkastet och sparar det på telefonen
     override suspend fun save(userId: String, draft: ProfileDraft) = withContext(Dispatchers.IO) {
         val profile = draft.normalized()

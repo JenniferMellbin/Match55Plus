@@ -1,7 +1,10 @@
 package com.example.match55plus
 
 import com.google.firebase.FirebaseNetworkException
+import com.google.firebase.FirebaseTooManyRequestsException
+import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.tasks.await
@@ -87,6 +90,39 @@ class AndroidAuthService : AuthService {
 
         auth.setLanguageCode("sv")
         auth.sendPasswordResetEmail(email.trim()).await()
+    }
+
+    // Ser i Firebase om kontot använder lösenord eller en annan tjänst
+    override fun socialProvider(): SocialProvider? {
+        val providers = auth.currentUser?.providerData.orEmpty().map { it.providerId }
+        return when {
+            EmailAuthProvider.PROVIDER_ID in providers -> null
+            "google.com" in providers -> SocialProvider.Google
+            "facebook.com" in providers -> SocialProvider.Facebook
+            "apple.com" in providers -> SocialProvider.Apple
+            else -> null
+        }
+    }
+
+    // Loggar in på samma konto en gång till med lösenordet
+    override suspend fun confirmPassword(password: String): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: error("Ingen användare är inloggad.")
+        val email = user.email ?: error("Kontot saknar e-postadress.")
+        try {
+            user.reauthenticate(EmailAuthProvider.getCredential(email, password)).await()
+        } catch (wrong: FirebaseAuthInvalidCredentialsException) {
+            throw WrongPasswordException(wrong)
+        } catch (many: FirebaseTooManyRequestsException) {
+            throw TooManyAttemptsException(many)
+        } catch (offline: FirebaseNetworkException) {
+            throw NoConnectionException(offline)
+        }
+    }
+
+    // Tar bort kontot i Firebase. Användaren loggas ut samtidigt.
+    override suspend fun deleteAccount(): Result<Unit> = runCatching {
+        val user = auth.currentUser ?: error("Ingen användare är inloggad.")
+        user.delete().await()
     }
 
     // Loggar ut användaren

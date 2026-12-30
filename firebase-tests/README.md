@@ -24,6 +24,14 @@ remain in the app's private local draft storage and are never uploaded.
   latest messages in each. Its owner-only rule was published on 2026-12-29.
   Real chats between two members need a different, shared structure.
 
+## Deleting an account
+
+Radera konto confirms the member again, removes the documents in
+`privateProfiles`, `memberActivity`, `memberChats` and `birthDates` in one
+transaction, then the local draft and last the Authentication account. Add new
+collections to `FirebaseAccountDataStore` when the app starts to save more.
+The delete rule for `birthDates` has to be published for this to work.
+
 ## Behavior
 
 Save writes a local draft with a durable pending marker before attempting the

@@ -36,6 +36,17 @@ interface AuthService {
         email: String
     ): Result<Unit>
 
+    // Tjänsten kontot loggar in med, eller null för e-post och lösenord
+    fun socialProvider(): SocialProvider? = null
+
+    // Kontrollerar lösenordet igen innan något viktigt tas bort
+    suspend fun confirmPassword(password: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException())
+
+    // Raderar själva kontot. Uppgifterna ska vara borttagna först.
+    suspend fun deleteAccount(): Result<Unit> =
+        Result.failure(UnsupportedOperationException())
+
     // Loggar ut användaren
     fun logout()
 }

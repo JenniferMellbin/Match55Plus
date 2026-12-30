@@ -28,8 +28,8 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
 
-// Startsidan och de fyra sidorna under Min profil
-enum class ProfilePage { Home, About, Search, Preview, Settings }
+// Startsidan och sidorna under Min profil
+enum class ProfilePage { Home, About, Search, Preview, Settings, DeleteAccount }
 
 // Min profil. Texten sparas privat på kontot tills appen får riktiga medlemmar.
 @Composable
@@ -43,6 +43,8 @@ internal fun ProfileScreen(
     safety: SafetyStore,
     onReset: () -> Unit,
     onLogout: () -> Unit,
+    loginProvider: SocialProvider? = null,
+    onDeleteAccount: suspend (password: String) -> DeleteResult = { DeleteResult.NotFinished },
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     photoContent: @Composable (String?, Boolean, (String?) -> Unit, (Boolean) -> Unit) -> Unit = { _, _, _, _ -> }
 ) {
@@ -133,6 +135,7 @@ internal fun ProfileScreen(
         when {
             isSaving || photoBusy -> Unit
             page == ProfilePage.About && draft != savedDraft -> confirmLeave = true
+            page == ProfilePage.DeleteAccount -> onPageChange(ProfilePage.Settings)
             else -> onPageChange(ProfilePage.Home)
         }
     }
@@ -204,6 +207,19 @@ internal fun ProfileScreen(
                     BlockedPeopleRow(safety)
                     ResetExamplesRow(onReset)
                     OutlineButton("Logga ut", onClick = onLogout)
+                    ProfileRow(
+                        "Radera konto", "Tar bort din profil och allt vi har sparat om dig",
+                        onClick = { onPageChange(ProfilePage.DeleteAccount) }
+                    )
+                }
+
+                ProfilePage.DeleteAccount -> {
+                    PageHeader("Radera konto", onBack = { goBack() }, backLabel = "Inställningar")
+                    DeleteAccountContent(
+                        provider = loginProvider,
+                        onDelete = onDeleteAccount,
+                        onBusy = { isSaving = it }
+                    )
                 }
             }
         }
@@ -395,14 +411,14 @@ private fun nameAndAge(name: String, age: Int?): String = if (age == null) name 
 
 // Tillbaka och rubrik högst upp på undersidorna
 @Composable
-private fun PageHeader(title: String, onBack: () -> Unit) {
+private fun PageHeader(title: String, onBack: () -> Unit, backLabel: String = "Min profil") {
     Column {
         TextButton(
             onClick = onBack,
             contentPadding = PaddingValues(0.dp),
             modifier = Modifier.heightIn(min = 48.dp)
         ) {
-            Text("‹ Min profil", color = RoseGold, fontSize = 17.sp)
+            Text("‹ $backLabel", color = RoseGold, fontSize = 17.sp)
         }
         Text(title, color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
     }
