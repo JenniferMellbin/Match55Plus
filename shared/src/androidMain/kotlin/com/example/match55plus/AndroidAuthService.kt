@@ -1,6 +1,8 @@
 package com.example.match55plus
 
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.tasks.await
 
@@ -65,7 +67,14 @@ class AndroidAuthService : AuthService {
             val user = auth.currentUser
                 ?: error("Ingen användare är inloggad.")
 
-            user.reload().await()
+            // Skiljer på att nätet saknas och att kontot inte längre gäller
+            try {
+                user.reload().await()
+            } catch (offline: FirebaseNetworkException) {
+                throw NoConnectionException(offline)
+            } catch (ended: FirebaseAuthInvalidUserException) {
+                throw SessionEndedException(ended)
+            }
 
             auth.currentUser?.toAuthUser()
                 ?: error("Användaren kunde inte hämtas.")

@@ -29,7 +29,6 @@ import match55plus.shared.generated.resources.apple_logo
 import match55plus.shared.generated.resources.facebook_logo
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 // Appens gemensamma färgtema
 val Burgundy = Color(0xFF350D20)
@@ -188,34 +187,23 @@ fun App(
         mutableStateOf(authService?.getCurrentUser() != null)
     }
 
-    // Blir sant när Firebase inte svarar i tid vid starten
-    var restoreTimedOut by remember { mutableStateOf(false) }
+    // Har ett värde när inloggningen inte kunde kontrolleras vid starten
+    var startProblem by remember { mutableStateOf<StartResult?>(null) }
     var restoreAttempt by remember { mutableIntStateOf(0) }
 
     // Kontrollera en sparad inloggning mot Firebase innan profilen öppnas igen.
     LaunchedEffect(authService, restoreAttempt) {
         if (restoringSession && authService != null) {
-            try {
-                val result = withTimeoutOrNull(15_000) { authService.reloadUser() }
-                if (result == null) {
-                    restoreTimedOut = true
-                    return@LaunchedEffect
-                }
-                val user = result.getOrThrow()
-                if (user.emailVerified) {
-                    signedInUser = user
+            when (val result = restoreSession(authService)) {
+                is StartResult.SignedIn -> {
+                    signedInUser = result.user
                     currentScreen = AppScreen.Discover
-                } else {
-                    authService.logout()
-                    currentScreen = AppScreen.EmailLogin
                 }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                currentScreen = AppScreen.EmailLogin
-            } finally {
-                restoringSession = false
+                StartResult.LoginNeeded -> currentScreen = AppScreen.EmailLogin
+                // Inloggningen finns kvar, så användaren får försöka igen
+                StartResult.NoConnection, StartResult.NoAnswer -> startProblem = result
             }
+            restoringSession = false
         }
     }
 
@@ -227,15 +215,16 @@ fun App(
 
         MaterialTheme {
 
-            if (restoreTimedOut) {
-                SlowStartScreen(
+            startProblem?.let { problem ->
+                StartProblemScreen(
+                    noConnection = problem == StartResult.NoConnection,
                     onRetry = {
-                        restoreTimedOut = false
+                        startProblem = null
                         restoringSession = true
                         restoreAttempt++
                     },
                     onLogout = {
-                        restoreTimedOut = false
+                        startProblem = null
                         logout()
                     }
                 )
@@ -490,9 +479,10 @@ fun App(
     }
 }
 
-// Visas när Firebase inte svarar vid starten, så att ingen fastnar på snurran
+// Visas när inloggningen inte kan kontrolleras vid starten. Användaren är fortfarande inloggad.
+// Utan nät finns ingen Logga ut-knapp, för då går det inte att logga in igen.
 @Composable
-private fun SlowStartScreen(onRetry: () -> Unit, onLogout: () -> Unit) {
+private fun StartProblemScreen(noConnection: Boolean, onRetry: () -> Unit, onLogout: () -> Unit) {
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
             .verticalScroll(rememberScrollState())
@@ -501,11 +491,11 @@ private fun SlowStartScreen(onRetry: () -> Unit, onLogout: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         BirthDateMessage(
-            title = "Det tar lång tid",
-            text = "Vi får inget svar just nu. Kontrollera anslutningen och försök igen."
+            title = if (noConnection) "Ingen internetanslutning" else "Vi får inget svar just nu",
+            text = "Du är fortfarande inloggad. Kontrollera anslutningen och försök igen."
         )
         BirthDatePrimaryButton("Försök igen", onClick = onRetry)
-        BirthDateSecondaryButton("Logga ut", onClick = onLogout)
+        if (!noConnection) BirthDateSecondaryButton("Logga ut", onClick = onLogout)
     }
 }
 
