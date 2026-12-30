@@ -2,7 +2,9 @@ package com.example.match55plus
 
 import android.os.Bundle
 import android.content.Intent
+import android.graphics.Color
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -22,7 +24,11 @@ class MainActivity : ComponentActivity() {
 
     // Körs när appen startar. Skapar tjänsterna och visar appens skärmar.
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        // Ljus klocka, nät och batteri, eftersom appen alltid är mörk
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         socialSignIn = AndroidSocialSignIn(this)
 
