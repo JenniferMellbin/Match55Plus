@@ -124,6 +124,20 @@ class FirebaseMeetupService : MeetupService {
         meetups.document(meetupId).update("readAt.$userId", FieldValue.serverTimestamp()).await()
     }
 
+    // Används när ett konto stängs av: ställer in personens träffar och tar bort personen från andras.
+    // Reglerna tillåter det bara för en administratör. Meddelandena i grupperna läses aldrig.
+    suspend fun closeFor(memberId: String) {
+        val documents = firebaseCall {
+            meetups.whereArrayContains("participants", memberId).get(Source.SERVER).await().documents
+        }
+        documents.forEach { doc ->
+            when {
+                doc.getString("owner") != memberId -> remove(doc.id, memberId)
+                doc.getBoolean("cancelled") != true -> change(doc.reference, mapOf("cancelled" to true))
+            }
+        }
+    }
+
     // Tar bort medlemmen ur alla träffar: egna träffar raderas och i andras raderas det medlemmen har skrivit
     suspend fun leaveAll(userId: String) {
         meetups.whereArrayContains("participants", userId).get(Source.SERVER).await().documents.forEach { doc ->

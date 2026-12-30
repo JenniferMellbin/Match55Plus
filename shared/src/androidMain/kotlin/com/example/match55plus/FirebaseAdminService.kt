@@ -9,7 +9,7 @@ import com.google.firebase.firestore.Transaction
 import kotlinx.coroutines.tasks.await
 
 // Läser och hanterar anmälningar. Reglerna släpper bara in den som finns under admins i Firestore.
-class FirebaseAdminService : AdminService {
+class FirebaseAdminService(private val meetups: FirebaseMeetupService = FirebaseMeetupService()) : AdminService {
 
     private val database get() = FirebaseFirestore.getInstance()
 
@@ -23,16 +23,20 @@ class FirebaseAdminService : AdminService {
 
     override suspend fun closeReport(report: MemberReport) = handle(report, "closed")
 
-    override suspend fun suspendMember(report: MemberReport) = handle(report, "suspended") {
-        it.set(
-            suspendedDoc(report),
-            mapOf("reason" to report.reason.label, "createdAt" to FieldValue.serverTimestamp())
-        )
-        it.delete(database.collection("members").document(report.aboutId))
-        repeat(MAX_PHOTOS) { slot ->
-            it.delete(
-                database.collection("memberPhotos").document(report.aboutId).collection("photos").document("$slot")
+    override suspend fun suspendMember(report: MemberReport) {
+        // Träffarna först. Går något fel kan man trycka igen.
+        meetups.closeFor(report.aboutId)
+        handle(report, "suspended") {
+            it.set(
+                suspendedDoc(report),
+                mapOf("reason" to report.reason.label, "createdAt" to FieldValue.serverTimestamp())
             )
+            it.delete(database.collection("members").document(report.aboutId))
+            repeat(MAX_PHOTOS) { slot ->
+                it.delete(
+                    database.collection("memberPhotos").document(report.aboutId).collection("photos").document("$slot")
+                )
+            }
         }
     }
 

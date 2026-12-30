@@ -143,3 +143,20 @@ test('an admin can look at and remove a meetup', async () => {
   await assertFails(updateDoc(target('jennifer'), { title: 'Ändrat' }));
   await assertSucceeds(deleteDoc(target('jennifer')));
 });
+test('closing an account cancels its meetups and removes it from others', async () => {
+  await seedMeetup({ participants: ['anna', 'bo'] });
+  await seed((store) => setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() }));
+  const of = (uid, member) =>
+    getDocs(query(collection(db(uid), 'meetups'), where('participants', 'array-contains', member)));
+  assert.equal((await assertSucceeds(of('jennifer', 'bo'))).size, 1);
+  await assertFails(of('cia', 'bo'));
+  const remove = (uid, member) =>
+    updateDoc(target(uid), { participants: arrayRemove(member), removed: arrayUnion(member) });
+  await assertFails(remove('cia', 'bo'));
+  await assertFails(remove('jennifer', 'anna'));
+  await assertSucceeds(remove('jennifer', 'bo'));
+  await assertFails(updateDoc(target('cia'), { cancelled: true }));
+  await assertSucceeds(updateDoc(target('jennifer'), { cancelled: true }));
+  await assertFails(updateDoc(target('jennifer'), { cancelled: false }));
+  await assertFails(getDocs(collection(db('jennifer'), 'meetups/m1/messages')));
+});
