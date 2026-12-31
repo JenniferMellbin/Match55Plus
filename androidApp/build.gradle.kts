@@ -89,6 +89,9 @@ android {
         versionCode = 1
         versionName = "1.0"
 
+        // Sant bara i provversionen som delas med andra
+        buildConfigField("boolean", "DEMO_ONLY", "false")
+
         // Facebook-inställningar
         val facebookAppId = providers
             .gradleProperty("match55.facebookAppId")
@@ -138,6 +141,15 @@ android {
                 ),
                 "proguard-rules.pro"
             )
+        }
+
+        // Provversionen utan konton. Byggs av .github/workflows/provversion.yml.
+        create("demo") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-prov"
+            buildConfigField("boolean", "DEMO_ONLY", "true")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
         }
     }
 

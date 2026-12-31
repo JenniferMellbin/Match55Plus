@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
     // Skickar svaret från Facebook vidare till inloggningen
     @Deprecated("Facebook SDK activity result bridge")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (!socialSignIn.onActivityResult(requestCode, resultCode, data)) {
+        if (!::socialSignIn.isInitialized || !socialSignIn.onActivityResult(requestCode, resultCode, data)) {
             super.onActivityResult(requestCode, resultCode, data)
         }
     }
@@ -63,6 +63,18 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+
+        // Provversionen har inga konton och startar aldrig Firebase-tjänsterna
+        if (BuildConfig.DEMO_ONLY) {
+            setContent {
+                DemoApp(
+                    photoPicker = { onBusy, onPicked -> rememberAndroidPhotoPicker(onBusy, onPicked) },
+                    fileSaver = { onResult -> rememberAndroidFileSaver(onResult) },
+                    backHandler = { enabled, onBack -> BackHandler(enabled, onBack) }
+                )
+            }
+            return
+        }
         FirestoreSetup.configure(applicationContext)
         socialSignIn = AndroidSocialSignIn(this)
         if (savedInstanceState == null) openPage = pageFrom(intent)

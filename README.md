@@ -48,7 +48,12 @@ Android är längst framme. På iPhone visas skärmarna, men inloggningen är in
 - `firebase-tests`: tester av säkerhetsreglerna
 - `tools`: hjälpmedel, till exempel mejl om anmälningar
 
-## Prova appen utan konto
+## Ladda ner och prova på Android
+
+Öppna [provversionen](https://github.com/JenniferMellbin/Match55Plus/releases/tag/provversion) på telefonen och hämta
+`Match55plus-prov.apk`. Du behöver inget konto, alla personer är påhittade och inget skickas till Firebase.
+
+## Prova appen utan konto i Android Studio
 
 Tryck på **Admin, prova utan inloggning** på första sidan. Då öppnas Min profil i ett testläge.
 Det går också att välja **Logga in med e-post** och skriva användarnamnet `admin` och lösenordet `hello`.
