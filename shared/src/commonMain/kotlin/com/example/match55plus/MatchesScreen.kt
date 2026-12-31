@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// De som har gillat dig högst upp, sedan nya matchningar och pågående samtal
+// En rad högst upp med nya matchningar och de som har gillat dig. Meddelandena ligger direkt under.
 @Composable
 internal fun MatchesScreen(
     conversations: List<Conversation>,
@@ -61,20 +61,8 @@ internal fun MatchesScreen(
                 )
             }
             Spacer(Modifier.height(22.dp))
-            SectionTitle(if (likes.isEmpty()) "Har gillat dig" else "Har gillat dig (${likes.size})")
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (likes.isEmpty()) "När någon gillar dig visas personen här."
-                else "Tryck på en person för att svara.",
-                color = Cream, fontSize = 17.sp, lineHeight = 25.sp
-            )
-        }
-        PeopleRow(likes, onClick = { selectedLike = it })
-
-        Column(Modifier.padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(12.dp))
-            SectionTitle("Nya matchningar")
-            if (newMatches.isEmpty()) {
+            SectionTitle(if (likes.isEmpty()) "Nya matchningar" else "Nya matchningar och gillningar")
+            if (newMatches.isEmpty() && likes.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (conversations.isEmpty()) {
@@ -85,7 +73,7 @@ internal fun MatchesScreen(
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             }
-            if (conversations.isEmpty()) {
+            if (conversations.isEmpty() && likes.isEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 Button(
                     onClick = onDiscover,
@@ -101,7 +89,18 @@ internal fun MatchesScreen(
             }
         }
 
-        PeopleRow(newMatches, onClick = { selected = it })
+        // Matchningarna kommer först i raden och sedan de som har gillat dig. Raden går att dra i sidled.
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            items(newMatches, key = { it.profile.id }) { match ->
+                RoundPerson(match, label = "Matchning", onClick = { selected = match })
+            }
+            items(likes, key = { "like ${it.profile.id}" }) { like ->
+                RoundPerson(like, label = "Har gillat dig", onClick = { selectedLike = like })
+            }
+        }
 
         Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
@@ -195,17 +194,6 @@ private fun SectionTitle(text: String) {
     Text(text, color = RoseGold, fontSize = 19.sp, fontWeight = FontWeight.Bold)
 }
 
-// Runda bilder i en rad som går att dra i sidled
-@Composable
-private fun PeopleRow(people: List<Match>, onClick: (Match) -> Unit) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        items(people, key = { it.profile.id }) { person -> NewMatch(person, onClick = { onClick(person) }) }
-    }
-}
-
 // Visar någon som har gillat dig. Har personen valt både vänskap och kärlek får du välja vad du vill.
 @Composable
 private fun LikeDialog(
@@ -241,9 +229,9 @@ private fun LikeDialog(
     )
 }
 
-// Rund bild med symbolen för vänskap, kärlek eller båda
+// Rund bild med symbolen för vänskap, kärlek eller båda. label säger om det är en matchning eller en gillning.
 @Composable
-private fun NewMatch(match: Match, onClick: () -> Unit) {
+private fun RoundPerson(match: Match, label: String, onClick: () -> Unit) {
     val isLove = match.goal == RelationshipGoal.Love
     Column(
         Modifier.clip(RoundedCornerShape(16.dp))
@@ -272,6 +260,7 @@ private fun NewMatch(match: Match, onClick: () -> Unit) {
             }
         }
         Text(match.profile.name, color = Cream, fontSize = 17.sp)
+        Text(label, color = RoseGold, fontSize = 15.sp)
         if (match.profile.isExample) Text("Exempel", color = DustyRose, fontSize = 15.sp)
     }
 }
