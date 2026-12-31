@@ -42,3 +42,11 @@ Assets: one portrait each, profile_<name>_1.jpg, in shared/src/commonMain/compos
 
 Generated in two ChatGPT conversations on 2026-12-29 as four images with two fictional people in each,
 then cropped to one portrait per person.
+
+## Ingela Fagerström
+
+Assets: profile_birgitta_1.jpg (portrait), profile_birgitta_2.jpg (walking a bull),
+both in shared/src/commonMain/composeResources/drawable.
+
+Two crops of one AI-generated image supplied by Jennifer on 2026-12-29.
+This is a fictional example profile.

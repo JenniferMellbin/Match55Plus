@@ -1,6 +1,10 @@
 
 package com.example.match55plus
 
+import androidx.compose.ui.draw.paint
+import androidx.compose.ui.layout.ContentScale
+import org.jetbrains.compose.resources.painterResource
+import match55plus.shared.generated.resources.rose_velvet
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,7 +26,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import match55plus.shared.generated.resources.Res
@@ -38,6 +41,8 @@ import match55plus.shared.generated.resources.profile_maria_3
 import match55plus.shared.generated.resources.profile_anders_1
 import match55plus.shared.generated.resources.profile_anders_2
 import match55plus.shared.generated.resources.profile_anders_3
+import match55plus.shared.generated.resources.profile_birgitta_1
+import match55plus.shared.generated.resources.profile_birgitta_2
 import kotlin.math.abs
 
 // De första exempelprofilerna. Resten finns i MoreExampleProfiles.kt.
@@ -93,6 +98,18 @@ internal val firstExampleProfiles = listOf(
         ),
         likesYouFor = null,
         gender = Gender.Man
+    ),
+    ExampleProfile(
+        "Ingela Fagerström", 58, "Trelleborg",
+        "Jag gillar att prata med mina vänner på TikTok och bor med katten Gizmo. Varje dag rastar jag min tjur, och det finns alltid plats för en till på promenaden.",
+        "TikTok · Katter · Promenader med tjuren",
+        RelationshipGoal.Both,
+        listOf(
+            Res.drawable.profile_birgitta_1,
+            Res.drawable.profile_birgitta_2
+        ),
+        likesYouFor = RelationshipGoal.Both,
+        gender = Gender.Woman
     )
 )
 
@@ -165,71 +182,38 @@ internal fun DiscoverScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Burgundy)
+            .paint(painterResource(Res.drawable.rose_velvet), sizeToIntrinsics = false,
+                contentScale = ContentScale.FillBounds)
             .safeDrawingPadding()
-            .padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-
-        // Sidans rubrik och filterknapp
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-
-            Text(
-                text = "Upptäck",
-                color = RoseGold,
-                fontFamily = FontFamily.Serif,
-                fontSize = 28.sp,
-                modifier = Modifier.weight(1f)
-            )
-
-            TextButton(
-                onClick = { showFilters = true }
-            ) {
-                Text(
-                    text = "⚙ Filter",
-                    color = RoseGold,
-                    fontSize = 16.sp
-                )
+        Box(Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
+            Row(Modifier.align(Alignment.Center).padding(horizontal = 52.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Icon(matchesIcon, null, Modifier.size(32.dp), tint = Cream)
+                Spacer(Modifier.width(6.dp))
+                Text("Match55+", color = Cream, fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold, fontSize = 31.sp)
+            }
+            TextButton(onClick = { showFilters = true }, modifier = Modifier.align(Alignment.CenterEnd),
+                contentPadding = PaddingValues(0.dp)) {
+                Text("Filter", color = Cream, fontSize = 16.sp)
             }
         }
 
         // Den som inte visar sin egen profil kan inte heller se andra medlemmar
         if (!members.status.visible) {
-            Surface(
-                onClick = onShowVisibility,
-                color = Bordeaux,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        "Du syns inte för andra än. Visa din profil för att träffa medlemmar.",
-                        color = Cream, fontSize = 15.sp, lineHeight = 21.sp,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Text("›", color = RoseGold, fontSize = 26.sp)
-                }
+            TextButton(onClick = onShowVisibility, modifier = Modifier.fillMaxWidth()) {
+                Text("Din profil är dold · Visa profil  ›", color = Cream, fontSize = 16.sp)
             }
-        }
-
-        if (profile?.isExample == true) {
-            Text(
-                text = "Exempelprofil · Ingen riktig person",
-                color = DustyRose,
-                fontSize = 15.sp
-            )
         }
 
         if (profile != null) {
 
             Surface(
                 color = Bordeaux,
+                border = BorderStroke(1.5.dp, RoseGold),
                 shape = RoundedCornerShape(24.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -277,29 +261,11 @@ internal fun DiscoverScreen(
                         index = photoIndex
                     )
 
-                    // Mörk toning för läsbar text
-                    if (photoIndex == 0) {
-                        Box(
-                            modifier = Modifier
-                                .matchParentSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to Color.Transparent,
-                                        0.34f to Color.Transparent,
-                                        0.62f to Burgundy.copy(alpha = 0.8f),
-                                        1f to Burgundy.copy(alpha = 0.98f)
-                                    )
-                                )
-                        )
-                    }
-
                     // Tryck vänster/höger för bildbyte
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(
-                                bottom = if (photoIndex == 0) 230.dp else 0.dp
-                            )
+
                     ) {
                         Box(
                             modifier = Modifier
@@ -370,67 +336,11 @@ internal fun DiscoverScreen(
                         }
                     }
 
-                    // Presentation endast på första bilden
-                    if (photoIndex == 0) {
-
-                        Column(
-                            modifier = Modifier
-                                .align(Alignment.BottomStart)
-                                .fillMaxWidth()
-                                .padding(20.dp),
-                            verticalArrangement =
-                                Arrangement.spacedBy(8.dp)
-                        ) {
-
-                            Text(
-                                text = profile.nameAndAge,
-                                color = Cream,
-                                fontSize = 32.sp,
-                                fontFamily = FontFamily.Serif,
-                                fontWeight = FontWeight.Bold
-                            )
-
-                            if (profile.place.isNotEmpty()) {
-                                Text(
-                                    text = profile.place,
-                                    color = Cream,
-                                    fontSize = 20.sp
-                                )
-                            }
-
-                            Text(
-                                text = "Söker ${profile.goal.label.lowercase()}",
-                                color = RoseGold,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-
-                            if (profile.about.isNotBlank()) {
-                                Text(
-                                    text = profile.about,
-                                    color = Cream,
-                                    fontSize = 18.sp,
-                                    lineHeight = 26.sp,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = {
-                                    showFullPresentation = true
-                                },
-                                modifier = Modifier.heightIn(min = 48.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                border = BorderStroke(1.5.dp, RoseGold)
-                            ) {
-                                Text(
-                                    text = "Visa mer om ${profile.name}",
-                                    color = RoseGold,
-                                    fontSize = 17.sp
-                                )
-                            }
-                        }
+                    if (profile.isExample) {
+                        Text("Exempelprofil · Ingen riktig person", color = Cream, fontSize = 14.sp,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                                .padding(8.dp).background(Burgundy.copy(alpha = .86f), RoundedCornerShape(16.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp))
                     }
 
                     if (abs(drag) > threshold) {
@@ -452,6 +362,27 @@ internal fun DiscoverScreen(
                             )
                         }
                     }
+                }
+            }
+
+            Column(
+                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(profile.nameAndAge, color = Cream, fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold, fontSize = 29.sp, textAlign = TextAlign.Center)
+                if (profile.place.isNotEmpty()) {
+                    Text(profile.place, color = Cream, fontSize = 20.sp)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    HorizontalDivider(Modifier.width(60.dp), color = RoseGold)
+                    Icon(matchesIcon, null, Modifier.padding(horizontal = 8.dp).size(20.dp), tint = RoseGold)
+                    HorizontalDivider(Modifier.width(60.dp), color = RoseGold)
+                }
+                Text("Söker ${profile.goal.label.lowercase()}", color = Cream,
+                    fontStyle = androidx.compose.ui.text.font.FontStyle.Italic, fontFamily = FontFamily.Serif, fontSize = 19.sp, textAlign = TextAlign.Center)
+                TextButton(onClick = { showFullPresentation = true }) {
+                    Text("Visa hela profilen  ›", color = RoseGold, fontSize = 17.sp)
                 }
             }
 
@@ -515,15 +446,7 @@ internal fun DiscoverScreen(
         if (profile != null) {
             DiscoveryActions(
                 onSkip = { choose(null) },
-                onFriendship = {
-                    choose(RelationshipGoal.Friendship)
-                },
-                onLove = {
-                    choose(RelationshipGoal.Love)
-                },
-                onBoth = {
-                    choose(RelationshipGoal.Both)
-                }
+                onInterest = { showSwipeChoice = true }
             )
         }
     }
