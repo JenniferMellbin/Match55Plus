@@ -17,6 +17,14 @@ import org.jetbrains.compose.resources.ExperimentalResourceApi
 // Sätt till false innan appen släpps.
 internal const val SHOW_TEST_LOGIN = true
 
+// Testanvändaren. Uppgifterna är inte hemliga, för de öppnar bara testläget och aldrig ett riktigt konto.
+private const val TEST_USER = "admin"
+private const val TEST_PASSWORD = "hello"
+
+// Är det testanvändaren som loggar in? Stor eller liten bokstav i användarnamnet spelar ingen roll.
+internal fun isTestLogin(name: String, password: String): Boolean =
+    SHOW_TEST_LOGIN && name.trim().equals(TEST_USER, ignoreCase = true) && password == TEST_PASSWORD
+
 // Appen med påhittade uppgifter. Allt ligger bara i telefonens minne och försvinner när man loggar ut.
 // Inget hämtas från Firebase och inget skickas dit, så riktiga medlemmar och anmälningar syns aldrig här.
 @Composable

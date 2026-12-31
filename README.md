@@ -49,6 +49,7 @@ Android är längst framme. På iPhone visas skärmarna, men inloggningen är in
 ## Prova appen utan konto
 
 Tryck på **Admin, prova utan inloggning** på första sidan. Då öppnas Min profil i ett testläge.
+Det går också att välja **Logga in med e-post** och skriva användarnamnet `admin` och lösenordet `hello`.
 Inget hämtas från Firebase, och allt nollställs när du loggar ut.
 
 ## Kör appen

@@ -34,6 +34,7 @@ fun EmailLoginScreen(
     onBack: () -> Unit,
     onRegisterClick: () -> Unit,
     onLoginSuccess: (AuthUser) -> Unit,
+    onTestLogin: () -> Unit = {},
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> }
 ) {
 
@@ -225,6 +226,12 @@ fun EmailLoginScreen(
                 }
 
                 infoMessage = ""
+
+                // Testanvändaren kommer direkt till testläget, utan Firebase
+                if (isTestLogin(email, password)) {
+                    onTestLogin()
+                    return@loginClick
+                }
 
                 errorMessage = when {
 

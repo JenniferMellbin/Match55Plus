@@ -491,6 +491,7 @@ fun App(
                                 currentScreen = AppScreen.Discover
                             }
                         },
+                        onTestLogin = { testMode = true },
                         backHandler = backHandler
                     )
                 }
