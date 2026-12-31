@@ -146,6 +146,28 @@ service cloud.firestore {
         && data.updatedAt == request.time
         && validAge(uid, data.age);
     }
+    // An admin looks at every new profile before others can see it.
+    function isApproved(uid) {
+      return getAfter(/databases/$(database)/documents/approvals/$(uid)).data.status == 'approved';
+    }
+    match /approvals/{uid} {
+      allow get: if owner(uid) || isAdmin();
+      allow list: if isAdmin();
+      // Members can only ask, never approve themselves.
+      allow create, update: if isMember() && me() == uid
+        && (resource == null || resource.data.status != 'approved')
+        && request.resource.data.keys().hasAll(['status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['status', 'createdAt'])
+        && request.resource.data.status == 'waiting'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'handledAt'])
+        && request.resource.data.status in ['approved', 'denied']
+        && request.resource.data.handledAt == request.time;
+      // The answer stays for as long as the profile does.
+      allow delete: if isAdmin()
+        || (owner(uid) && !existsAfter(/databases/$(database)/documents/members/$(uid)));
+    }
     // The public profile: what other members see. Never an email or birth date.
     match /members/{uid} {
       allow get: if (signedIn() && me() == uid) || canSee(uid) || isAdmin();
@@ -155,6 +177,12 @@ service cloud.firestore {
         && request.query.limit <= 50;
       allow create, update: if signedIn() && me() == uid && validMember(uid)
         && get(/databases/$(database)/documents/consents/$(uid)).data.sensitive == true
+        && !exists(/databases/$(database)/documents/suspended/$(uid))
+        && (request.resource.data.visible == false || isApproved(uid));
+      // An admin shows the profile when approving it, and can't change anything else.
+      allow update: if isAdmin() && isApproved(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['visible'])
+        && request.resource.data.visible == true
         && !exists(/databases/$(database)/documents/suspended/$(uid));
       allow delete: if (signedIn() && me() == uid) || isAdmin();
     }
@@ -335,6 +363,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['reason', 'createdAt'])
         && request.resource.data.reason is string && request.resource.data.reason.size() <= 200
         && request.resource.data.createdAt == request.time;
+    }
+    // What people think about the app. At most a hundred from each account.
+    match /feedback/{feedbackId} {
+      allow create: if signedIn() && feedbackId.matches(me() + '_[0-9]{1,2}')
+        && request.resource.data.keys().hasAll(['from', 'text', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['from', 'text', 'createdAt'])
+        && request.resource.data.from == me()
+        && request.resource.data.text is string
+        && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && request.resource.data.createdAt == request.time;
+      allow get, list, delete: if (signedIn() && resource.data.from == me()) || isAdmin();
     }
     // Only used to show the admin page. Written by hand in the Firebase console.
     match /admins/{uid} {

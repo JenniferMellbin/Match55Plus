@@ -13,6 +13,8 @@ Det är ett arbetsdokument och ersätter inte råd från en jurist.
 | Matchning | val, vem man vill träffa, ålder och avstånd i filtret | uttryckligt samtycke | tills samtycket tas tillbaka eller kontot raderas |
 | Meddelanden | texter och tider | avtal | tills någon avslutar matchningen |
 | Anmälningar | vem, om vem, orsak och beskrivning | berättigat intresse: trygghet | högst 12 månader, eller så länge en avstängning gäller |
+| Granskning av nya profiler | profilen och svaret | berättigat intresse: trygghet | så länge profilen finns |
+| Synpunkter om appen | vem och vad man skrev | berättigat intresse: förbättra appen | tills kontot raderas |
 | Avstängda konton | kontonummer och orsak | berättigat intresse: trygghet | så länge avstängningen gäller |
 | Mejl om nya anmälningar | bara orsaken, aldrig namn | berättigat intresse | gallras i mejlkorgen |
 
@@ -43,11 +45,11 @@ Inloggningen kan behandlas i USA. Googles villkor för databehandling ska vara g
 
 ## Kvar innan appen släpps
 
-- [ ] Fyll i vem som är ansvarig och en kontaktadress i `LegalTexts.kt`
+- [ ] Fyll i en kontaktadress i `LegalTexts.kt`
 - [ ] Låt en jurist granska texterna och sätt sedan `LEGAL_TEXTS_ARE_DRAFTS` till `false`
 - [ ] Gör en konsekvensbedömning, eftersom appen hanterar uppgifter om sexuell läggning
 - [ ] Bedöm om ett dataskyddsombud behövs
 - [ ] Kontrollera att Googles villkor för databehandling är godkända i Firebase
 - [ ] Bestäm hur länge konton som inte används ska finnas kvar
 - [ ] Lägg ut integritetspolicyn och en sida om kontoradering på webben
-- [ ] Stäng av testläget med `SHOW_TEST_LOGIN` och exemplen med `SHOW_EXAMPLE_PROFILES`
+- [x] Använd `AppFeatures.Released` i den släppta appen. Betan behåller märkta exempelprofiler.

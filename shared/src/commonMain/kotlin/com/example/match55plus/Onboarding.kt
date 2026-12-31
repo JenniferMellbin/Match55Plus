@@ -157,7 +157,12 @@ internal fun OnboardingScreen(
             if (step != GuideStep.Visible) {
                 GoldButton(if (busy) "Vänta…" else "Fortsätt", enabled = !busy, onClick = { next() })
             } else {
-                OutlineButton(if (members.status.visible) "Börja titta" else "Inte nu") { if (!busy) onDone() }
+                val label = when {
+                    members.status.visible -> "Börja titta"
+                    members.status.review == ReviewStatus.Waiting -> "Klar"
+                    else -> "Inte nu"
+                }
+                OutlineButton(label) { if (!busy) onDone() }
             }
         }
     }

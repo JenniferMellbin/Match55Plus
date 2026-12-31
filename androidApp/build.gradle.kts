@@ -92,6 +92,9 @@ android {
         // Sant bara i provversionen som delas med andra
         buildConfigField("boolean", "DEMO_ONLY", "false")
 
+        // Sant i betaversionen, som ser ut som den släppta appen
+        buildConfigField("boolean", "BETA", "false")
+
         // Facebook-inställningar
         val facebookAppId = providers
             .gradleProperty("match55.facebookAppId")
@@ -148,6 +151,16 @@ android {
             initWith(getByName("release"))
             versionNameSuffix = "-prov"
             buildConfigField("boolean", "DEMO_ONLY", "true")
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
+
+        // Betaversionen med riktiga konton, för inbjudna testare. Byggs på Jennifers dator,
+        // eftersom inloggningen med Google bara godkänner hennes nyckel.
+        create("beta") {
+            initWith(getByName("release"))
+            versionNameSuffix = "-beta"
+            buildConfigField("boolean", "BETA", "true")
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "release"
         }

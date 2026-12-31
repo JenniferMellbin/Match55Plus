@@ -43,6 +43,7 @@ class FirebaseMemberService : MemberService {
     private fun photoDoc(id: String, slot: Int) =
         database.collection("memberPhotos").document(id).collection("photos").document("$slot")
     private fun consentDoc(id: String) = database.collection("consents").document(id)
+    private fun reviewDoc(id: String) = database.collection("approvals").document(id)
     private fun likesFrom(id: String) = database.collection("likes").document(id).collection("sent")
     private fun likesTo(id: String) = database.collection("likedBy").document(id).collection("from")
     private fun blocksFor(viewer: String) = database.collection("hidden").document(viewer).collection("from")
@@ -64,13 +65,15 @@ class FirebaseMemberService : MemberService {
             val own = async { memberDoc(userId).get().await() }
             val suspended = async { database.collection("suspended").document(userId).get().await().exists() }
             val admin = async { database.collection("admins").document(userId).get().await().exists() }
+            val review = async { reviewDoc(userId).get().await() }
             val consent = async { consentDoc(userId).get().await().getString("version") }
             MemberStatus(
                 published = toPerson(own.await()),
                 visible = own.await().getBoolean("visible") == true,
                 suspended = suspended.await(),
                 admin = admin.await(),
-                termsAccepted = consent.await() == TERMS_VERSION
+                termsAccepted = consent.await() == TERMS_VERSION,
+                review = toReview(review.await())
             )
         }
     }
@@ -122,6 +125,39 @@ class FirebaseMemberService : MemberService {
         profile.copy(thumb = thumb)
     }
 
+    override suspend fun requestReview(userId: String) = firebaseCall {
+        write {
+            it.set(reviewDoc(userId), mapOf("status" to "waiting", "createdAt" to FieldValue.serverTimestamp()))
+        }
+    }
+
+    override fun review(userId: String): Flow<ReviewStatus> = callbackFlow {
+        val registration = reviewDoc(userId).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(error)
+            } else if (snapshot != null && !snapshot.metadata.isFromCache) {
+                trySend(toReview(snapshot))
+            }
+        }
+        awaitClose { registration.remove() }
+    }
+
+    private fun toReview(doc: DocumentSnapshot): ReviewStatus = when (doc.getString("status")) {
+        "waiting" -> ReviewStatus.Waiting
+        "approved" -> ReviewStatus.Approved
+        "denied" -> ReviewStatus.Denied
+        else -> ReviewStatus.None
+    }
+
+    // Varje konto har hundra platser. Är platsen upptagen provas en annan.
+    override suspend fun sendFeedback(userId: String, text: String) = firebaseCall(30_000) {
+        val data = mapOf("from" to userId, "text" to text, "createdAt" to FieldValue.serverTimestamp())
+        val sent = (0..99).shuffled().take(5).any { slot ->
+            nullIfDenied { write { it.set(database.collection("feedback").document("${userId}_$slot"), data) } } != null
+        }
+        if (!sent) throw IOException("Synpunkten kunde inte skickas")
+    }
+
     override suspend fun leave(userId: String) = firebaseCall(120_000) {
         // Profilen försvinner först, så att ingen ny kan se den
         write { transaction ->
@@ -132,7 +168,10 @@ class FirebaseMemberService : MemberService {
         matches.get(Source.SERVER).await().documents.forEach { closeMatch(userId, it.reference) }
         deleteAll(likesFrom(userId)) { transaction, like -> transaction.delete(likesTo(like.id).document(userId)) }
         deleteAll(likesTo(userId))
-        write { it.delete(consentDoc(userId)) }
+        write {
+            it.delete(consentDoc(userId))
+            it.delete(reviewDoc(userId))
+        }
     }
 
     override suspend fun loadMembers(after: String?): MemberPage = firebaseCall {
@@ -393,21 +432,21 @@ class FirebaseMemberService : MemberService {
             readAt = (readAt?.get(userId) as? Timestamp)?.asInstant()
         )
     }
+}
 
-    // Gör om ett dokument till en person, eller null om det inte finns
-    private fun toPerson(doc: DocumentSnapshot): Person? {
-        return Person(
-            id = doc.id,
-            name = doc.getString("displayName") ?: return null,
-            age = doc.getLong("age")?.toInt() ?: return null,
-            city = doc.getString("city").orEmpty(),
-            about = doc.getString("introduction").orEmpty(),
-            interests = doc.getString("interests").orEmpty(),
-            goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: return null,
-            gender = Gender.entries.find { it.name == doc.getString("gender") } ?: return null,
-            county = doc.getString("county").orEmpty(),
-            photoIds = (doc.get("photoIds") as? List<*>).orEmpty().filterIsInstance<String>(),
-            thumb = doc.getString("thumb").orEmpty()
-        )
-    }
+// Gör om ett dokument till en person, eller null om det inte finns
+internal fun toPerson(doc: DocumentSnapshot): Person? {
+    return Person(
+        id = doc.id,
+        name = doc.getString("displayName") ?: return null,
+        age = doc.getLong("age")?.toInt() ?: return null,
+        city = doc.getString("city").orEmpty(),
+        about = doc.getString("introduction").orEmpty(),
+        interests = doc.getString("interests").orEmpty(),
+        goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: return null,
+        gender = Gender.entries.find { it.name == doc.getString("gender") } ?: return null,
+        county = doc.getString("county").orEmpty(),
+        photoIds = (doc.get("photoIds") as? List<*>).orEmpty().filterIsInstance<String>(),
+        thumb = doc.getString("thumb").orEmpty()
+    )
 }

@@ -17,6 +17,32 @@ class FirebaseAdminService : AdminService {
     private fun reportDoc(report: MemberReport) = database.collection("reports").document(report.id)
     private fun suspendedDoc(report: MemberReport) = database.collection("suspended").document(report.aboutId)
 
+    override suspend fun loadWaitingProfiles(): List<Person> = firebaseCall(30_000) {
+        database.collection("approvals").whereEqualTo("status", "waiting").limit(50)
+            .get(Source.SERVER).await().documents.sortedBy { it.instant("createdAt") }
+            .mapNotNull { toPerson(database.collection("members").document(it.id).get(Source.SERVER).await()) }
+    }
+
+    // Svaret och profilen ändras på en gång, så att en godkänd profil alltid syns
+    override suspend fun reviewProfile(memberId: String, approved: Boolean) = firebaseCall {
+        database.runTransaction { transaction ->
+            transaction.update(
+                database.collection("approvals").document(memberId),
+                mapOf("status" to if (approved) "approved" else "denied", "handledAt" to FieldValue.serverTimestamp())
+            )
+            if (approved) transaction.update(database.collection("members").document(memberId), "visible", true)
+            true
+        }.await()
+        Unit
+    }
+
+    override suspend fun loadFeedback(): List<Feedback> = firebaseCall {
+        database.collection("feedback").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
+            .get(Source.SERVER).await().documents.mapNotNull {
+                Feedback(it.getString("text") ?: return@mapNotNull null, it.instant("createdAt") ?: return@mapNotNull null)
+            }
+    }
+
     override suspend fun loadReports(): List<MemberReport> = firebaseCall(30_000) {
         deleteOldReports()
         database.collection("reports").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
@@ -42,6 +68,9 @@ class FirebaseAdminService : AdminService {
             mapOf("reason" to report.reason.label, "createdAt" to FieldValue.serverTimestamp())
         )
         it.delete(database.collection("members").document(report.aboutId))
+
+        // Öppnas kontot igen behöver profilen godkännas på nytt
+        it.delete(database.collection("approvals").document(report.aboutId))
         repeat(MAX_PHOTOS) { slot ->
             it.delete(
                 database.collection("memberPhotos").document(report.aboutId).collection("photos").document("$slot")

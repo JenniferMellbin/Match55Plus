@@ -39,6 +39,7 @@ fun EmailLoginScreen(
 ) {
 
     val authService = LocalAuthService.current
+    val testLogin = LocalAppFeatures.current.testLogin
     val coroutineScope = rememberCoroutineScope()
     var isLoading by remember { mutableStateOf(false) }
     var loggedInUser by remember { mutableStateOf<AuthUser?>(null) }
@@ -228,7 +229,7 @@ fun EmailLoginScreen(
                 infoMessage = ""
 
                 // Testanvändaren kommer direkt till testläget, utan Firebase
-                if (isTestLogin(email, password)) {
+                if (testLogin && isTestLogin(email, password)) {
                     onTestLogin()
                     return@loginClick
                 }

@@ -13,16 +13,13 @@ import kotlinx.datetime.LocalDate
 import match55plus.shared.generated.resources.Res
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
-// Låter testanvändaren logga in under Logga in med e-post. Sätt till false innan appen släpps.
-internal const val SHOW_TEST_LOGIN = true
-
 // Testanvändaren. Uppgifterna är inte hemliga, för de öppnar bara testläget och aldrig ett riktigt konto.
 private const val TEST_USER = "admin"
 private const val TEST_PASSWORD = "hello"
 
 // Är det testanvändaren som loggar in? Stor eller liten bokstav i användarnamnet spelar ingen roll.
 internal fun isTestLogin(name: String, password: String): Boolean =
-    SHOW_TEST_LOGIN && name.trim().equals(TEST_USER, ignoreCase = true) && password == TEST_PASSWORD
+    name.trim().equals(TEST_USER, ignoreCase = true) && password == TEST_PASSWORD
 
 // Appen med påhittade uppgifter. Allt ligger bara i telefonens minne och försvinner när man loggar ut.
 // Inget hämtas från Firebase och inget skickas dit, så riktiga medlemmar och anmälningar syns aldrig här.
@@ -162,7 +159,7 @@ private class TestChats : MemberChatStore {
 
 // Inga riktiga medlemmar. Den egna profilen går att visa och dölja, men ingen annan ser den.
 private class TestMembers(admin: Boolean) : MemberService {
-    private var status = MemberStatus(admin = admin)
+    private var status = MemberStatus(admin = admin, review = ReviewStatus.Approved)
 
     override suspend fun loadStatus(userId: String): MemberStatus = status
     override suspend fun saveConsent(userId: String) = Unit
@@ -176,6 +173,10 @@ private class TestMembers(admin: Boolean) : MemberService {
         status = status.copy(published = profile, visible = visible)
         return profile
     }
+
+    override suspend fun requestReview(userId: String) = Unit
+    override fun review(userId: String): Flow<ReviewStatus> = flowOf(ReviewStatus.Approved)
+    override suspend fun sendFeedback(userId: String, text: String) = Unit
 
     override suspend fun leave(userId: String) {
         status = status.copy(published = null, visible = false)
@@ -214,6 +215,17 @@ private class TestAdmin : AdminService {
     private fun change(report: MemberReport, status: ReportStatus) {
         reports = reports.map { if (it.id == report.id) it.copy(status = status) else it }
     }
+
+    // En exempelperson som väntar på att bli godkänd
+    private var waiting = exampleProfiles.take(1)
+
+    override suspend fun loadWaitingProfiles(): List<Person> = waiting
+    override suspend fun reviewProfile(memberId: String, approved: Boolean) {
+        waiting = waiting.filter { it.id != memberId }
+    }
+
+    override suspend fun loadFeedback(): List<Feedback> =
+        listOf(Feedback("Påhittad synpunkt. Lätt att använda, men texten i filtret kunde vara större.", Clock.System.now() - 5.hours))
 
     override suspend fun loadReports(): List<MemberReport> = reports
     override suspend fun closeReport(report: MemberReport) = change(report, ReportStatus.Closed)

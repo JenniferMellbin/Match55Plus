@@ -96,6 +96,11 @@ class MainActivity : ComponentActivity() {
 
             // Kopplar Firebase till appens gemensamma skärmar
             App(
+                features = when {
+                    BuildConfig.BETA -> AppFeatures.Beta
+                    BuildConfig.DEBUG -> AppFeatures()
+                    else -> AppFeatures.Released
+                },
                 authService = authService,
                 socialSignIn = socialSignIn::signIn,
                 confirmSocialSignIn = socialSignIn::confirm,

@@ -31,6 +31,7 @@ const seedMember = (uid, changes = {}) => seed(async (store) => {
   await setDoc(doc(store, `consents/${uid}`), { version: '1', sensitive: true, acceptedAt: new Date() });
   await setDoc(doc(store, `members/${uid}`), profile({ updatedAt: new Date(), ...changes }));
   await setDoc(doc(store, `memberPhotos/${uid}/photos/0`), { image: 'abc', updatedAt: new Date() });
+  await setDoc(doc(store, `approvals/${uid}`), { status: 'approved', createdAt: new Date() });
 });
 const seedMatch = (a, b, changes = {}) => seed((store) => setDoc(doc(store, `matches/${pair(a, b)}`), {
   members: [a, b].sort(), goal: 'Love', createdAt: new Date(), lastAt: new Date(),
@@ -47,7 +48,7 @@ beforeEach(() => env.clearFirestore());
 after(async () => { await env?.cleanup(); });
 
 test('a profile can only be published with verified email, birth date and consent', async () => {
-  const write = (uid, verified = true) => setDoc(doc(db(uid, verified), `members/${uid}`), profile());
+  const write = (uid, verified = true) => setDoc(doc(db(uid, verified), `members/${uid}`), profile({ visible: false }));
   await assertFails(write('anna'));
   await seed((store) => setDoc(doc(store, 'birthDates/anna'), { year: 1960, month: 5, day: 12 }));
   await assertFails(write('anna'));
@@ -124,7 +125,7 @@ test('profile and photo can be published together, and only by the owner', async
   await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/0'), photo()));
   const store = db('anna');
   const batch = writeBatch(store);
-  batch.set(doc(store, 'members/anna'), profile());
+  batch.set(doc(store, 'members/anna'), profile({ visible: false }));
   batch.set(doc(store, 'memberPhotos/anna/photos/0'), photo());
   await assertSucceeds(batch.commit());
   await assertFails(setDoc(doc(db('anna'), 'memberPhotos/anna/photos/0'), photo({ image: 'x'.repeat(400001) })));
@@ -397,6 +398,62 @@ test('a birth date cannot be swapped while the account is in use', async () => {
   batch.delete(doc(mine, 'privateProfiles/anna'));
   batch.delete(doc(mine, 'birthDates/anna'));
   await assertSucceeds(batch.commit());
+});
+test('a new profile is hidden until an admin approves it', async () => {
+  await seed(async (store) => {
+    await setDoc(doc(store, 'birthDates/eva'), { year: 1960, month: 5, day: 12 });
+    await setDoc(doc(store, 'consents/eva'), { version: '1', sensitive: true, acceptedAt: new Date() });
+    await setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() });
+  });
+  await seedMember('bo');
+  const mine = doc(db('eva'), 'members/eva');
+  const answer = doc(db('eva'), 'approvals/eva');
+  const waiting = { status: 'waiting', createdAt: serverTimestamp() };
+  await assertFails(setDoc(mine, profile()));
+  await assertSucceeds(setDoc(mine, profile({ visible: false })));
+  await assertFails(setDoc(answer, { ...waiting, status: 'approved' }));
+  await assertFails(setDoc(doc(db('bo'), 'approvals/eva'), waiting));
+  await assertSucceeds(setDoc(answer, waiting));
+  await assertFails(updateDoc(mine, { visible: true, updatedAt: serverTimestamp() }));
+  await assertFails(getDoc(doc(db('bo'), 'members/eva')));
+  await assertFails(getDocs(collection(db('bo'), 'approvals')));
+
+  const store = db('jennifer');
+  await assertSucceeds(getDocs(query(collection(store, 'approvals'), where('status', '==', 'waiting'))));
+  await assertSucceeds(getDoc(doc(store, 'members/eva')));
+  await assertFails(updateDoc(doc(store, 'members/eva'), { visible: true }));
+  await assertSucceeds(updateDoc(doc(store, 'approvals/eva'), { status: 'denied', handledAt: serverTimestamp() }));
+  await assertSucceeds(setDoc(answer, waiting));
+  const approve = writeBatch(store);
+  approve.update(doc(store, 'approvals/eva'), { status: 'approved', handledAt: serverTimestamp() });
+  approve.update(doc(store, 'members/eva'), { visible: true });
+  await assertSucceeds(approve.commit());
+  await assertFails(updateDoc(doc(store, 'members/eva'), { displayName: 'Ändrat' }));
+  await assertSucceeds(getDoc(doc(db('bo'), 'members/eva')));
+
+  // Den som är godkänd kan dölja och visa sig själv, men inte ta bort svaret så länge profilen finns
+  await assertSucceeds(updateDoc(mine, { visible: false, updatedAt: serverTimestamp() }));
+  await assertSucceeds(updateDoc(mine, { visible: true, updatedAt: serverTimestamp() }));
+  await assertFails(deleteDoc(answer));
+  await assertSucceeds(deleteDoc(mine));
+  await assertSucceeds(deleteDoc(answer));
+});
+test('feedback can only be read by the sender and an admin', async () => {
+  await seed((store) => setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() }));
+  const text = (changes = {}) => ({ from: 'anna', text: 'Bra app!', createdAt: serverTimestamp(), ...changes });
+  const target = doc(db('anna'), 'feedback/anna_7');
+  for (const change of [{ from: 'bo' }, { text: '' }, { text: 'x'.repeat(1001) }, { extra: 1 }]) {
+    await assertFails(setDoc(target, text(change)));
+  }
+  await assertFails(setDoc(doc(db('anna'), 'feedback/anna_100'), text()));
+  await assertFails(setDoc(doc(db('anna'), 'feedback/bo_1'), text()));
+  await assertSucceeds(setDoc(target, text()));
+  await assertFails(setDoc(target, text()));
+  await assertFails(getDoc(doc(db('bo'), 'feedback/anna_7')));
+  await assertFails(getDocs(collection(db('bo'), 'feedback')));
+  await assertSucceeds(getDocs(collection(db('jennifer'), 'feedback')));
+  await assertSucceeds(getDocs(query(collection(db('anna'), 'feedback'), where('from', '==', 'anna'))));
+  await assertSucceeds(deleteDoc(target));
 });
 test('nobody can make themselves an admin', async () => {
   await seedMember('anna');

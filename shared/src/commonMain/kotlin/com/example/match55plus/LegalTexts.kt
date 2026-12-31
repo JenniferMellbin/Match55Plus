@@ -4,7 +4,7 @@ package com.example.match55plus
 internal const val LEGAL_TEXTS_ARE_DRAFTS = true
 
 // Fyll i dessa två innan appen släpps. De används i alla texter nedanför.
-private const val OWNER = "[namn eller företag]"
+private const val OWNER = "Jennifer Mellbin"
 internal const val CONTACT_EMAIL = "[e-postadress]"
 
 // Villkoren, integritetspolicyn och trygghetssidan. Varje del har en rubrik och en text.
@@ -66,7 +66,8 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "uppgifterna bara om du uttryckligen har sagt ja. Du kan ta tillbaka ditt ja när du vill " +
                     "under Min profil, Synlig för andra.",
             "Vem som ser vad" to
-                    "Andra medlemmar ser din profil när den är synlig. Bara du och din matchning ser era " +
+                    "Andra medlemmar ser din profil när den är synlig. En administratör " +
+                    "tittar på nya profiler innan de visas. Bara du och din matchning ser era " +
                     "meddelanden i appen. Den du väljer ser att du har gillat henne eller honom, och " +
                     "om du valde kärlek, vänskap eller båda. Hoppar du över någon får personen inte veta det. En " +
                     "administratör läser anmälningar och kan då se den anmäldas profil. Den som driver appen har " +

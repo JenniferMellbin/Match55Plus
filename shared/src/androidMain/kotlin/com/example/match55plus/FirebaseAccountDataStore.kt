@@ -27,8 +27,15 @@ class FirebaseAccountDataStore(
         activity.load(userId).blocked.forEach { members.unblock(userId, it.id) }
         members.leave(userId)
 
-        // En transaktion tar bort allt eller inget, och misslyckas direkt utan nät
         val database = FirebaseFirestore.getInstance()
+        withTimeout(20_000) {
+            val feedback = database.collection("feedback").whereEqualTo("from", userId).get(Source.SERVER).await()
+            val batch = database.batch()
+            feedback.documents.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
+
+        // En transaktion tar bort allt eller inget, och misslyckas direkt utan nät
         withTimeout(20_000) {
             database.runTransaction { transaction ->
                 collections.forEach { transaction.delete(database.collection(it).document(userId)) }
@@ -54,6 +61,7 @@ class FirebaseAccountDataStore(
         sections += section("Om mig", "privateProfiles", "photoPath")
         sections += section("Profilen som andra ser", "members", "thumb", "photoIds")
         sections += section("Samtycke", "consents")
+        sections += section("Granskning av profilen", "approvals")
         sections += section("Mina val, blockeringar och filter", "memberActivity")
         sections += section("Samtal med exempelpersoner", "memberChats")
 
@@ -84,6 +92,12 @@ class FirebaseAccountDataStore(
         sections += ExportSection(
             "Anmälningar jag har skickat",
             reports.documents.map { readable(it.get("createdAt")) to readable(it.data.orEmpty() - setOf("from", "createdAt")) }
+        )
+
+        val feedback = database.collection("feedback").whereEqualTo("from", userId).get(Source.SERVER).await()
+        sections += ExportSection(
+            "Synpunkter jag har skickat",
+            feedback.documents.map { readable(it.get("createdAt")) to it.getString("text").orEmpty() }
         )
 
         // Bilderna finns på telefonen, eller på kontot om de har visats för andra

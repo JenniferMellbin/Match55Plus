@@ -27,7 +27,7 @@ internal fun LegalScreen(text: LegalText, onBack: () -> Unit) {
     ) {
         PageHeader(text.title, onBack = onBack, backLabel = "Tillbaka")
         if (LEGAL_TEXTS_ARE_DRAFTS) {
-            ProfileNote("Det här är ett utkast. Texten är inte granskad och gäller inte än.")
+            ProfileNote("Appen testas just nu. En jurist har inte granskat texten än, så den kan ändras innan appen släpps.")
         }
         text.sections.forEach { (heading, body) ->
             Text(heading, color = RoseGold, fontSize = 19.sp, fontWeight = FontWeight.Bold)

@@ -4,7 +4,10 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 // Versionen av villkoren som medlemmen godkänner. Byt datum när texterna ändras på ett viktigt sätt.
-const val TERMS_VERSION = "2026-12-31"
+const val TERMS_VERSION = "2026-12-31 beta"
+
+// Har en administratör tittat på profilen? Den syns för andra först när den är godkänd.
+enum class ReviewStatus { None, Waiting, Approved, Denied }
 
 // Läget för det egna kontot bland medlemmarna
 data class MemberStatus(
@@ -21,7 +24,10 @@ data class MemberStatus(
     val admin: Boolean = false,
 
     // Har medlemmen sagt ja till den senaste versionen av villkoren?
-    val termsAccepted: Boolean = true
+    val termsAccepted: Boolean = true,
+
+    // Får profilen visas för andra?
+    val review: ReviewStatus = ReviewStatus.None
 )
 
 // En del av alla medlemmar. last används för att hämta nästa del och är null när alla är hämtade.
@@ -63,6 +69,12 @@ interface MemberService {
         photos: List<String>,
         changedPhotos: List<Int>
     ): Person
+
+    // Ber en administratör att titta på profilen
+    suspend fun requestReview(userId: String)
+
+    // Svaret från administratören, om och om igen så fort det ändras
+    fun review(userId: String): Flow<ReviewStatus>
 
     // Tar bort profilen, valen, matchningarna, samtalen och samtycket. Kontot finns kvar.
     suspend fun leave(userId: String)
@@ -109,6 +121,9 @@ interface MemberService {
 
     // Skickar en anmälan till administratören
     suspend fun report(userId: String, person: Person, reason: ReportReason, details: String)
+
+    // Skickar en synpunkt om appen
+    suspend fun sendFeedback(userId: String, text: String)
 }
 
 // Vad som har hänt med en anmälan
@@ -127,6 +142,15 @@ data class MemberReport(
 
 // Det som bara en administratör får göra
 interface AdminService {
+
+    // Profilerna som väntar på att bli godkända, den som har väntat längst först
+    suspend fun loadWaitingProfiles(): List<Person>
+
+    // Visar profilen för andra eller nekar den
+    suspend fun reviewProfile(memberId: String, approved: Boolean)
+
+    // De senaste synpunkterna, den nyaste först
+    suspend fun loadFeedback(): List<Feedback>
 
     // De senaste anmälningarna, den nyaste först
     suspend fun loadReports(): List<MemberReport>

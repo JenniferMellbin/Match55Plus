@@ -67,6 +67,7 @@ fun AppPreview() {
 // Startpunkt och navigation för Android och iPhone
 @Composable
 fun App(
+    features: AppFeatures = AppFeatures(),
     authService: AuthService? = null,
     socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
     confirmSocialSignIn: (suspend (SocialProvider) -> Unit)? = null,
@@ -165,19 +166,19 @@ fun App(
         AdBreakTrigger(
             ready = signedInUser != null && activityLoaded,
             choiceCount = { discoveryStore.choiceCount },
-            onAd = { showAd = true }
+            onAd = { if (features.pretendAds) showAd = true }
         )
     }
     // Alla som kan visas i Upptäck. Riktiga medlemmar kommer först.
-    val people = memberStore.people + if (SHOW_EXAMPLE_PROFILES) exampleProfiles else emptyList()
+    val people = memberStore.people + if (features.examples) exampleProfiles else emptyList()
 
     // Alla matchningar med det senaste meddelandet, utom blockerade och avmatchade
-    val exampleMatches = if (SHOW_EXAMPLE_PROFILES) discoveryStore.matches else emptyList()
+    val exampleMatches = if (features.examples) discoveryStore.matches else emptyList()
     val conversations = (memberStore.conversations + exampleMatches.map { chatStore.conversationWith(it) })
         .filter { !safetyStore.isBlocked(it.match.profile) && !discoveryStore.hasUnmatched(it.id) }
 
     // De som har gillat användaren och väntar på svar
-    val exampleLikes = if (SHOW_EXAMPLE_PROFILES) {
+    val exampleLikes = if (features.examples) {
         exampleProfiles.mapNotNull { person -> person.example?.likesYouFor?.let { Match(person, it) } }
     } else emptyList()
     val likes = (memberStore.likes + exampleLikes)
@@ -342,7 +343,8 @@ fun App(
         LocalAuthService provides authService,
         LocalBirthDateStore provides birthDateStore,
         LocalMemberPhotos provides memberPhotos,
-        LocalShowLegalText provides { legalText = it }
+        LocalShowLegalText provides { legalText = it },
+        LocalAppFeatures provides features
     ) {
 
         MaterialTheme {
@@ -810,6 +812,7 @@ fun LoginScreen(
     onLoginSuccess: (AuthUser) -> Unit = {}
 ) {
     val auth = LocalAuthService.current
+    val providers = LocalAppFeatures.current.providers
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var loginMessage by remember { mutableStateOf<String?>(null) }
@@ -900,41 +903,46 @@ fun LoginScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Inloggning med Google
-        LoginButton(
-            text = "Fortsätt med Google",
-            backgroundColor = Color.White,
-            textColor = Color(0xFF222222),
-            logo = Res.drawable.google_logo,
-            enabled = !busy,
-            onClick = { login(SocialProvider.Google) }
-        )
+        if (SocialProvider.Google in providers) {
+            // Inloggning med Google
+            LoginButton(
+                text = "Fortsätt med Google",
+                backgroundColor = Color.White,
+                textColor = Color(0xFF222222),
+                logo = Res.drawable.google_logo,
+                enabled = !busy,
+                onClick = { login(SocialProvider.Google) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        if (SocialProvider.Apple in providers) {
+            // Inloggning med Apple
+            LoginButton(
+                text = "Fortsätt med Apple",
+                backgroundColor = Color.Black,
+                textColor = Color.White,
+                logo = Res.drawable.apple_logo,
+                enabled = !busy,
+                onClick = { login(SocialProvider.Apple) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
-        // Inloggning med Apple
-        LoginButton(
-            text = "Fortsätt med Apple",
-            backgroundColor = Color.Black,
-            textColor = Color.White,
-            logo = Res.drawable.apple_logo,
-            enabled = !busy,
-            onClick = { login(SocialProvider.Apple) }
-        )
+        if (SocialProvider.Facebook in providers) {
+            // Inloggning med Facebook
+            LoginButton(
+                text = "Fortsätt med Facebook",
+                backgroundColor = Color(0xFF1877F2),
+                textColor = Color.White,
+                logo = Res.drawable.facebook_logo,
+                enabled = !busy,
+                onClick = { login(SocialProvider.Facebook) }
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Inloggning med Facebook
-        LoginButton(
-            text = "Fortsätt med Facebook",
-            backgroundColor = Color(0xFF1877F2),
-            textColor = Color.White,
-            logo = Res.drawable.facebook_logo,
-            enabled = !busy,
-            onClick = { login(SocialProvider.Facebook) }
-        )
-
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         if (busy) {
             CircularProgressIndicator(color = RoseGold)
@@ -942,31 +950,34 @@ fun LoginScreen(
         }
         loginMessage?.let { Text(it, color = Cream, textAlign = TextAlign.Center) }
 
-        // Avdelare mellan inloggningsalternativen
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Avdelaren behövs bara när det finns något ovanför den
+        if (providers.isNotEmpty()) {
+            // Avdelare mellan inloggningsalternativen
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
 
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = RoseGold.copy(alpha = 0.4f)
-            )
-
-            Text(
-                text = "eller",
-                color = RoseGold,
-                modifier = Modifier.padding(
-                    horizontal = 16.dp
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = RoseGold.copy(alpha = 0.4f)
                 )
-            )
 
-            HorizontalDivider(
-                modifier = Modifier.weight(1f),
-                color = RoseGold.copy(alpha = 0.4f)
-            )
+                Text(
+                    text = "eller",
+                    color = RoseGold,
+                    modifier = Modifier.padding(
+                        horizontal = 16.dp
+                    )
+                )
+
+                HorizontalDivider(
+                    modifier = Modifier.weight(1f),
+                    color = RoseGold.copy(alpha = 0.4f)
+                )
+            }
+
+            Spacer(modifier = Modifier.height(20.dp))
         }
-
-        Spacer(modifier = Modifier.height(20.dp))
 
         // Öppnar registreringsskärmen
         LoginButton(

@@ -143,6 +143,7 @@ internal class MemberStore(private val service: MemberService?, private val user
         status.published?.photoIds.orEmpty().indices.mapNotNull { service?.loadPhoto(userId, it) }
 
     // Visar, uppdaterar eller döljer den egna profilen. Bara bilderna som har ändrats skickas.
+    // En ny profil sparas dold och visas först när en administratör har godkänt den.
     suspend fun publish(profile: Person, photos: List<String>, visible: Boolean) {
         val service = checkNotNull(service)
         val before = status
@@ -150,11 +151,16 @@ internal class MemberStore(private val service: MemberService?, private val user
         val changedPhotos = (0 until MAX_PHOTOS).filter { slot ->
             before.published?.photoIds?.getOrNull(slot) != profile.photoIds.getOrNull(slot)
         }
+        val show = visible && before.review == ReviewStatus.Approved
         val published = service.publish(
-            userId, profile.copy(thumb = before.published?.thumb.orEmpty()), visible, photos, changedPhotos
+            userId, profile.copy(thumb = before.published?.thumb.orEmpty()), show, photos, changedPhotos
         )
-        status = status.copy(published = published, visible = visible)
-        if (before.visible != visible) reloadPeople()
+        status = status.copy(published = published, visible = show)
+        if (before.visible != show) reloadPeople()
+        if (visible && !show) {
+            service.requestReview(userId)
+            status = status.copy(review = ReviewStatus.Waiting)
+        }
     }
 
     // Ser till att andra ser det senaste efter att profilen har ändrats
@@ -176,7 +182,7 @@ internal class MemberStore(private val service: MemberService?, private val user
     // Tar tillbaka samtycket. Profilen, matchningarna och samtalen försvinner, men kontot finns kvar.
     suspend fun leave() {
         checkNotNull(service).leave(userId)
-        status = status.copy(published = null, visible = false)
+        status = status.copy(published = null, visible = false, review = ReviewStatus.None)
         matches = emptyList()
         receivedLikes = emptyList()
         messages.clear()
@@ -244,6 +250,17 @@ internal class MemberStore(private val service: MemberService?, private val user
                 service.matches(userId).conflate().collect { current ->
                     matches = current.sortedByDescending { it.createdAt }
                     loadMatchProfiles()
+                }
+            }
+        }
+        launch {
+            // Hämtar läget igen när en administratör har svarat, så att profilen visas som synlig direkt
+            retrying {
+                service.review(userId).collect { review ->
+                    if (review == status.review) return@collect
+                    val wasVisible = status.visible
+                    status = service.loadStatus(userId)
+                    if (status.visible != wasVisible) reloadPeople()
                 }
             }
         }
@@ -334,5 +351,10 @@ internal class MemberStore(private val service: MemberService?, private val user
     // Skickar en anmälan. Kastar ett fel om den inte kom fram.
     suspend fun report(person: Person, reason: ReportReason, details: String) {
         checkNotNull(service).report(userId, person, reason, details.trim())
+    }
+
+    // Skickar en synpunkt om appen. Kastar ett fel om den inte kom fram.
+    suspend fun sendFeedback(text: String) {
+        checkNotNull(service).sendFeedback(userId, text)
     }
 }

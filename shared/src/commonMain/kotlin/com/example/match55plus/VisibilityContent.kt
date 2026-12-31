@@ -18,6 +18,8 @@ import kotlinx.coroutines.launch
 // Kort beskrivning av läget, till raden i Min profil
 internal fun visibilitySummary(status: MemberStatus): String = when {
     status.visible -> "Andra medlemmar kan hitta dig i Upptäck"
+    status.review == ReviewStatus.Waiting -> "Vi tittar på din profil. Sedan visas den"
+    status.review == ReviewStatus.Denied -> "Något behöver ändras innan den kan visas"
     status.published != null -> "Dold. Bara dina matchningar kan se dig"
     else -> "Du syns inte för andra än"
 }
@@ -70,11 +72,18 @@ internal fun VisibilityContent(
     }
 
     ProfileNote(
-        if (status.visible) {
-            "Din profil är synlig. Andra medlemmar kan hitta dig i Upptäck, och du kan se dem."
-        } else {
-            "Din profil är dold. Du syns inte i Upptäck och kan inte se andra där. " +
-                    "Dina matchningar kan fortfarande läsa din profil och skriva till dig."
+        when {
+            status.visible ->
+                "Din profil är synlig. Andra medlemmar kan hitta dig i Upptäck, och du kan se dem."
+            status.review == ReviewStatus.Waiting ->
+                "Tack! Vi tittar på alla nya profiler innan de visas, för allas trygghet. " +
+                        "Det brukar ta högst ett dygn. Sedan syns du för andra, och du kan se dem."
+            status.review == ReviewStatus.Denied ->
+                "Din profil kunde inte visas än. Kontrollera att namnet, bilderna och texten är dina egna " +
+                        "och att ditt ansikte syns. Skicka sedan in den igen."
+            else ->
+                "Din profil är dold. Du syns inte i Upptäck och kan inte se andra där. " +
+                        "Dina matchningar kan fortfarande läsa din profil och skriva till dig."
         }
     )
     ProfileError(error)
@@ -82,8 +91,12 @@ internal fun VisibilityContent(
         OutlineButton(if (busy) "Ändrar…" else "Dölj min profil") {
             change { members.publish(status.published, photos, visible = false) }
         }
+    } else if (status.review == ReviewStatus.Waiting) {
+        OutlineButton("Ändra Om mig", onClick = onEditProfile)
     } else {
-        GoldButton(if (busy) "Ändrar…" else "Visa min profil", enabled = !busy) {
+        if (status.review == ReviewStatus.Denied) OutlineButton("Ändra Om mig", onClick = onEditProfile)
+        val label = if (status.review == ReviewStatus.Approved) "Visa min profil" else "Skicka in min profil"
+        GoldButton(if (busy) "Ändrar…" else label, enabled = !busy) {
             change { members.publish(profile ?: status.published, photos, visible = true) }
         }
     }
@@ -137,7 +150,8 @@ private fun FirstTimeVisible(
     val showLegalText = LocalShowLegalText.current
 
     Text(
-        "När din profil är synlig kan andra medlemmar hitta dig i Upptäck, och du kan se dem.",
+        "När din profil är synlig kan andra medlemmar hitta dig i Upptäck, och du kan se dem. " +
+                "Vi tittar på alla nya profiler först, för allas trygghet.",
         color = Cream, fontSize = 17.sp, lineHeight = 25.sp
     )
     BulletCard(
@@ -178,7 +192,7 @@ private fun FirstTimeVisible(
     LegalLink("Läs integritetspolicyn") { showLegalText(LegalText.Privacy) }
 
     ProfileError(error)
-    GoldButton(if (busy) "Sparar…" else "Visa min profil", enabled = consent && terms && !busy, onClick = onAccept)
+    GoldButton(if (busy) "Sparar…" else "Skicka in min profil", enabled = consent && terms && !busy, onClick = onAccept)
     Text(
         "Du kan dölja profilen eller ta tillbaka ditt samtycke när du vill.",
         color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp

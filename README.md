@@ -20,7 +20,7 @@ Texten är stor, stegen är få och tryggheten kommer först.
 
 ## Trygghet
 
-- Din profil visas för andra först när du själv har sagt ja
+- Din profil visas för andra först när du själv har sagt ja och en administratör har godkänt den
 - Appen varnar för meddelanden om pengar, koder och misstänkta länkar
 - Du kan avmatcha, blockera och anmäla
 - Du kan hämta en kopia av dina uppgifter, ta tillbaka ditt samtycke och radera kontot i appen
@@ -57,6 +57,9 @@ Android är längst framme. På iPhone öppnas provversionen, eftersom inloggnin
 
 1. Öppna projektet i Android Studio.
 2. Välj `androidApp` och tryck på Run.
+
+`Betaversion` i samma lista bygger appen för inbjudna testare, med riktiga konton och tydligt märkta exempelpersoner.
+Filen hamnar i `androidApp/build/outputs/apk/beta`.
 
 Testerna körs med:
 

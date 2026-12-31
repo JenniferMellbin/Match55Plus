@@ -26,7 +26,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Startsidan och sidorna under Min profil
-enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, MyData, Reports, DeleteAccount }
+enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, MyData, Feedback, Review, FeedbackList, Reports, DeleteAccount }
+
+// Sidorna som öppnas från Inställningar
+private val settingsPages = setOf(
+    ProfilePage.MyData, ProfilePage.Feedback, ProfilePage.Review, ProfilePage.FeedbackList, ProfilePage.Reports,
+    ProfilePage.DeleteAccount
+)
 
 // Min profil. Det som sparas här visas för andra först när medlemmen har sagt ja under Synlig för andra.
 @Composable
@@ -108,8 +114,7 @@ internal fun ProfileScreen(
         when {
             isSaving || photoBusy -> Unit
             page == ProfilePage.About && draft != savedDraft -> confirmLeave = true
-            page == ProfilePage.DeleteAccount || page == ProfilePage.Reports || page == ProfilePage.MyData ->
-                onPageChange(ProfilePage.Settings)
+            page in settingsPages -> onPageChange(ProfilePage.Settings)
             else -> onPageChange(ProfilePage.Home)
         }
     }
@@ -195,15 +200,27 @@ internal fun ProfileScreen(
                     PageHeader("Inställningar", onBack = { goBack() })
                     if (admin != null && members.status.admin) {
                         ProfileRow(
+                            "Nya profiler", "Godkänn dem innan andra ser dem",
+                            onClick = { onPageChange(ProfilePage.Review) }
+                        )
+                        ProfileRow(
                             "Anmälningar", "Läs anmälningar och stäng av konton",
                             onClick = { onPageChange(ProfilePage.Reports) }
+                        )
+                        ProfileRow(
+                            "Synpunkter", "Läs vad andra tycker om appen",
+                            onClick = { onPageChange(ProfilePage.FeedbackList) }
                         )
                     }
                     if (notices != null) NoticeRow(notices)
                     BlockedPeopleRow(blocked, onUnblock)
                     ProfileRow("Hjälp att komma igång", "Gå igenom din profil steg för steg", onClick = onShowGuide)
                     ProfileRow("Trygghet", "Råd när du träffar nya människor") { showLegalText(LegalText.Safety) }
-                    if (SHOW_EXAMPLE_PROFILES) ResetExamplesRow(onReset)
+                    ProfileRow(
+                        "Berätta vad du tycker", "Hjälp oss att göra appen bättre",
+                        onClick = { onPageChange(ProfilePage.Feedback) }
+                    )
+                    if (LocalAppFeatures.current.examples) ResetExamplesRow(onReset)
                     ProfileRow(
                         "Mina uppgifter", "Hämta en kopia, rätta eller ta bort",
                         onClick = { onPageChange(ProfilePage.MyData) }
@@ -220,6 +237,21 @@ internal fun ProfileScreen(
                 ProfilePage.MyData -> {
                     PageHeader("Mina uppgifter", onBack = { goBack() }, backLabel = "Inställningar")
                     MyDataContent(loadMyData, fileSaver, onOpen = onPageChange, onBusy = { isSaving = it })
+                }
+
+                ProfilePage.Feedback -> {
+                    PageHeader("Berätta vad du tycker", onBack = { goBack() }, backLabel = "Inställningar")
+                    FeedbackContent(onSend = { members.sendFeedback(it) })
+                }
+
+                ProfilePage.Review -> {
+                    PageHeader("Nya profiler", onBack = { goBack() }, backLabel = "Inställningar")
+                    if (admin != null) ReviewContent(admin)
+                }
+
+                ProfilePage.FeedbackList -> {
+                    PageHeader("Synpunkter", onBack = { goBack() }, backLabel = "Inställningar")
+                    if (admin != null) FeedbackList(admin)
                 }
 
                 ProfilePage.Reports -> {

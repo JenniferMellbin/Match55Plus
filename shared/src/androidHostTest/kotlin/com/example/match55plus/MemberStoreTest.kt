@@ -24,7 +24,7 @@ class MemberStoreTest {
     )
     private val bo = anna.copy(id = "bo", name = "Bo", gender = Gender.Man)
     private val service = FakeMemberService(listOf(bo, anna.copy(id = "cia", name = "Cia")))
-    private val store = MemberStore(service, "anna")
+    private val store = MemberStore(service, "anna").also { runBlocking { it.loadStatus() } }
 
     private fun match(id: String, last: ChatMessage? = null, readAt: Long? = null) = MemberMatch(
         id, RelationshipGoal.Love, Instant.fromEpochSeconds(1), last, readAt?.let { Instant.fromEpochSeconds(it) }
@@ -78,6 +78,26 @@ class MemberStoreTest {
         store.update(anna.copy(photoIds = listOf("a", "c")), listOf("a", "c"))
         assertEquals(listOf("consent", "publish visible [0, 1, 2]", "publish visible [1, 2]"), service.calls)
         assertEquals("liten bild", store.status.published?.thumb)
+    }
+
+    @Test
+    fun newProfilesAreHiddenUntilSomeoneApprovesThem() {
+        service.review.value = ReviewStatus.None
+        runBlocking {
+            store.loadStatus()
+            store.publish(anna, emptyList(), visible = true)
+        }
+        assertEquals(listOf("consent", "publish []", "review"), service.calls)
+        assertFalse(store.status.visible)
+        assertEquals(ReviewStatus.Waiting, store.status.review)
+
+        // En ändring medan man väntar visar inte profilen
+        runBlocking { store.update(anna.copy(city = "Lund"), emptyList()) }
+        assertEquals("publish []", service.calls.last())
+
+        service.review.value = ReviewStatus.Approved
+        whileListening { store.status.visible }
+        assertEquals(ReviewStatus.Approved, store.status.review)
     }
 
     @Test
@@ -184,13 +204,23 @@ private class FakeMemberService(private val members: List<Person>) : MemberServi
     val likes = MutableStateFlow<List<MemberLike>>(emptyList())
     val blockers = MutableStateFlow<Set<String>>(emptySet())
 
-    override suspend fun loadStatus(userId: String) = MemberStatus()
+    var review = MutableStateFlow(ReviewStatus.Approved)
+    var shown: Person? = null
+    override suspend fun loadStatus(userId: String) = MemberStatus(
+        published = shown, visible = shown != null && review.value == ReviewStatus.Approved, review = review.value
+    )
+    override suspend fun requestReview(userId: String) {
+        calls += "review"
+        review.value = ReviewStatus.Waiting
+    }
+    override fun review(userId: String): Flow<ReviewStatus> = review
+    override suspend fun sendFeedback(userId: String, text: String) { calls += "feedback $text" }
     override suspend fun saveConsent(userId: String) { calls += "consent" }
     override suspend fun publish(
         userId: String, profile: Person, visible: Boolean, photos: List<String>, changedPhotos: List<Int>
     ): Person {
         calls += "publish" + (if (visible) " visible " else " ") + changedPhotos
-        return profile.copy(thumb = "liten bild")
+        return profile.copy(thumb = "liten bild").also { shown = it }
     }
     override suspend fun leave(userId: String) { calls += "leave" }
     override suspend fun loadMembers(after: String?) = MemberPage(members, last = null)

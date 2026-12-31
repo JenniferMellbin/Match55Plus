@@ -205,7 +205,14 @@ internal fun DiscoverScreen(
         // Den som inte visar sin egen profil kan inte heller se andra medlemmar
         if (!members.status.visible) {
             TextButton(onClick = onShowVisibility, modifier = Modifier.fillMaxWidth()) {
-                Text("Din profil är dold · Visa profil  ›", color = Cream, fontSize = 16.sp)
+                Text(
+                    when (members.status.review) {
+                        ReviewStatus.Waiting -> "Vi tittar på din profil just nu  ›"
+                        ReviewStatus.Denied -> "Din profil behöver ändras  ›"
+                        else -> "Din profil är dold · Visa profil  ›"
+                    },
+                    color = Cream, fontSize = 16.sp
+                )
             }
         }
 
@@ -409,6 +416,13 @@ internal fun DiscoverScreen(
                         members.loadingPeople -> "Hämtar medlemmar…"
                         members.peopleFailed -> "Medlemmarna kunde inte hämtas. Kontrollera anslutningen."
                         hiddenByFilter -> "Inga fler profiler matchar dina filter"
+
+                        // Utan exempelpersoner är det tomt tills den egna profilen visas
+                        people.isEmpty() && members.status.review == ReviewStatus.Waiting ->
+                            "Snart kan du se andra medlemmar. Vi tittar bara på din profil först."
+                        people.isEmpty() && !members.status.visible ->
+                            "Visa din profil för att se andra medlemmar"
+                        people.isEmpty() -> "Det finns inga nya profiler just nu. Titta gärna in igen snart."
                         else -> "Du har sett alla profiler"
                     },
                     color = Cream,
@@ -416,6 +430,10 @@ internal fun DiscoverScreen(
                     lineHeight = 30.sp,
                     textAlign = TextAlign.Center
                 )
+
+                if (people.isEmpty() && !members.status.visible && members.status.review != ReviewStatus.Waiting) {
+                    DiscoverButton("Visa min profil", onClick = onShowVisibility)
+                }
 
                 if (members.peopleFailed) {
                     DiscoverButton("Försök igen") { members.retryPeople() }
