@@ -130,7 +130,7 @@ private fun ConfirmSafetyDialog(
 
 // Textknapp i samma storlek i alla trygghetsrutor
 @Composable
-private fun SafetyTextButton(text: String, onClick: () -> Unit) {
+internal fun SafetyTextButton(text: String, onClick: () -> Unit) {
     TextButton(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) {
         Text(text, color = RoseGold, fontSize = 17.sp)
     }

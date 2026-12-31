@@ -64,6 +64,27 @@ internal class DiscoveryStore {
         return exampleMatch(choice)
     }
 
+    // Svarar någon som har gillat dig. Ett tidigare val ändras. goal är null för Nej tack.
+    fun answer(profile: Person, goal: RelationshipGoal?): Match? {
+        if (hasUnmatched(profile.id)) return null
+        choices.removeAll { it.id == profile.id }
+        return choose(profile, goal)
+    }
+
+    // Väntar personen som har gillat dig fortfarande på svar?
+    fun isWaitingForAnswer(like: Match): Boolean {
+        val choice = choices.find { it.id == like.profile.id } ?: return true
+        return when {
+            choice.unmatched || like.profile.isExample -> false
+
+            // Ett nej tack tar bort gillningen när det har skickats. Finns den kvar är den ny.
+            choice.goal == null -> choice.sent
+
+            // Har ni valt olika saker kan man ändra sig
+            else -> commonGoal(choice.goal, like.goal) == null
+        }
+    }
+
     // Valet av en medlem har kommit fram
     fun markAsSent(choice: SavedChoice) {
         val index = choices.indexOf(choice)

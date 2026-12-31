@@ -79,6 +79,10 @@ internal class MemberStore(private val service: MemberService?, private val user
     private var matches by mutableStateOf<List<MemberMatch>>(emptyList())
     private val matchProfiles = mutableStateMapOf<String, Person?>()
 
+    // De som har gillat dig och deras profiler
+    private var receivedLikes by mutableStateOf<List<MemberLike>>(emptyList())
+    private val likeProfiles = mutableStateMapOf<String, Person>()
+
     // De som har blockerat dig
     private var blockedBy by mutableStateOf<Set<String>>(emptySet())
 
@@ -107,6 +111,11 @@ internal class MemberStore(private val service: MemberService?, private val user
                 isNew = match.readAt == null
             )
         }
+
+    // De som har gillat dig, den senaste först. Den som döljer sin profil visas inte.
+    val likes: List<Match>
+        get() = receivedLikes.filter { it.memberId !in blockedBy && it.memberId !in matchedIds }
+            .mapNotNull { like -> likeProfiles[like.memberId]?.let { Match(it, like.goal) } }
 
     // Har personen blockerat dig? Appen döljer det utan att berätta varför.
     fun isBlockedBy(memberId: String): Boolean = memberId in blockedBy
@@ -169,6 +178,7 @@ internal class MemberStore(private val service: MemberService?, private val user
         checkNotNull(service).leave(userId)
         status = status.copy(published = null, visible = false)
         matches = emptyList()
+        receivedLikes = emptyList()
         messages.clear()
         reloadPeople()
     }
@@ -234,6 +244,17 @@ internal class MemberStore(private val service: MemberService?, private val user
                 service.matches(userId).conflate().collect { current ->
                     matches = current.sortedByDescending { it.createdAt }
                     loadMatchProfiles()
+                }
+            }
+        }
+        launch {
+            retrying {
+                service.likes(userId).conflate().collect { current ->
+                    current.filter { it.memberId !in likeProfiles && it.memberId !in blockedBy }.forEach { like ->
+                        val person = loadedPeople.find { it.id == like.memberId } ?: service.loadMember(like.memberId)
+                        if (person != null) likeProfiles[like.memberId] = person
+                    }
+                    receivedLikes = current.sortedByDescending { it.createdAt }
                 }
             }
         }

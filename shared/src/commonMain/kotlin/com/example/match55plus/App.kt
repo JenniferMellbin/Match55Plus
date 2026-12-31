@@ -176,6 +176,13 @@ fun App(
     val conversations = (memberStore.conversations + exampleMatches.map { chatStore.conversationWith(it) })
         .filter { !safetyStore.isBlocked(it.match.profile) && !discoveryStore.hasUnmatched(it.id) }
 
+    // De som har gillat användaren och väntar på svar
+    val exampleLikes = if (SHOW_EXAMPLE_PROFILES) {
+        exampleProfiles.mapNotNull { person -> person.example?.likesYouFor?.let { Match(person, it) } }
+    } else emptyList()
+    val likes = (memberStore.likes + exampleLikes)
+        .filter { !safetyStore.isBlocked(it.profile) && discoveryStore.isWaitingForAnswer(it) }
+
     var reportProfile by remember(signedInUser?.uid) { mutableStateOf<Person?>(null) }
     var reportPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
     var chatPreviousScreen by remember { mutableStateOf(AppScreen.Matches) }
@@ -250,11 +257,12 @@ fun App(
                 }
             }
 
-            // Firar nya matchningar, en i taget och bara en gång, när användaren är i Upptäck
+            // Firar nya matchningar, en i taget och bara en gång, i Upptäck och Matchningar
             val celebrated = remember { mutableStateListOf<String>() }
             val unseen = conversations.firstOrNull { it.isNew && it.lastMessage == null && it.id !in celebrated }
             LaunchedEffect(unseen?.id, currentScreen, newMatch, showAd, showGuide) {
-                if (unseen != null && !showGuide && currentScreen == AppScreen.Discover && newMatch == null && !showAd) {
+                val canCelebrate = currentScreen == AppScreen.Discover || currentScreen == AppScreen.Matches
+                if (unseen != null && !showGuide && canCelebrate && newMatch == null && !showAd) {
                     celebrated.add(unseen.id)
                     newMatch = unseen.match
                     scope.launch { memberStore.markAsRead(unseen.id) }
@@ -522,6 +530,14 @@ fun App(
                         backHandler(true) { currentScreen = AppScreen.Discover }
                         MatchesScreen(
                             conversations = conversations,
+                            likes = likes,
+                            onAnswerLike = { person, goal ->
+                                // Blir det en matchning med en medlem kommer den via KeepMembersUpdated
+                                discoveryStore.answer(person, goal)?.let {
+                                    chatStore.addExampleMessage(it)
+                                    newMatch = it
+                                }
+                            },
                             onOpenChat = { openChat(it) },
                             onDiscover = { currentScreen = AppScreen.Discover },
                             onUnmatch = { unmatch(it.profile) },

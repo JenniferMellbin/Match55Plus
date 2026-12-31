@@ -12,6 +12,7 @@ Texten är stor, stegen är få och tryggheten kommer först.
 ## Det här finns i appen
 
 - **Upptäck:** titta på profiler och välj vänskap, kärlek eller båda
+- **Har gillat dig:** se vilka som har gillat dig och gilla tillbaka
 - **Matchningar:** ni kan skriva till varandra först när båda har valt samma sak
 - **Min profil:** upp till tre bilder, intressen och en presentation
 - **Hjälp i början:** ett steg i taget för nya medlemmar

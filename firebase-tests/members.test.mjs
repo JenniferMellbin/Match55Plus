@@ -152,6 +152,37 @@ test('nobody can see who has chosen them', async () => {
   await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/dan'), like('Love')));
   await assertFails(setDoc(doc(db('anna'), 'likes/anna/sent/bo'), like('Skip')));
 });
+test('only the person who was liked can see it, and it cannot be faked', async () => {
+  for (const uid of ['anna', 'bo', 'cia']) await seedMember(uid);
+  const choose = (uid, other, goal, shown = goal) => {
+    const store = db(uid);
+    const batch = writeBatch(store);
+    batch.set(doc(store, `likes/${uid}/sent/${other}`), like(goal));
+    batch.set(doc(store, `likedBy/${other}/from/${uid}`), like(shown));
+    return batch.commit();
+  };
+  await assertFails(setDoc(doc(db('anna'), 'likedBy/bo/from/anna'), like('Love')));
+  await assertFails(choose('anna', 'bo', 'Love', 'Friendship'));
+  await assertSucceeds(choose('anna', 'bo', 'Love'));
+  await assertSucceeds(choose('anna', 'bo', 'Both'));
+  await assertFails(setDoc(doc(db('cia'), 'likedBy/bo/from/anna'), like('Both')));
+  await assertFails(setDoc(doc(db('bo'), 'likedBy/bo/from/anna'), like('Both')));
+  await assertFails(choose('dan', 'bo', 'Love'));
+
+  await assertSucceeds(getDocs(collection(db('bo'), 'likedBy/bo/from')));
+  for (const uid of ['anna', 'cia']) await assertFails(getDocs(collection(db(uid), 'likedBy/bo/from')));
+  await assertFails(getDocs(collectionGroup(db('cia'), 'from')));
+
+  // Båda kan ta bort den, men ingen annan
+  await assertFails(deleteDoc(doc(db('cia'), 'likedBy/bo/from/anna')));
+  await assertSucceeds(deleteDoc(doc(db('bo'), 'likedBy/bo/from/anna')));
+  await assertSucceeds(choose('anna', 'bo', 'Love'));
+  await assertSucceeds(deleteDoc(doc(db('anna'), 'likedBy/bo/from/anna')));
+
+  // Den som är blockerad kan inte gilla
+  await seed((store) => setDoc(doc(store, 'hidden/anna/from/bo'), { createdAt: new Date() }));
+  await assertFails(choose('anna', 'bo', 'Love'));
+});
 test('it is only a match when both have chosen each other for the same thing', async () => {
   const cases = [['Love', 'Love', 'Love'], ['Love', 'Both', 'Love'], ['Both', 'Friendship', 'Friendship'],
     ['Both', 'Both', 'Both'], ['Love', 'Friendship', null]];

@@ -9,6 +9,7 @@ import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
 import java.io.IOException
@@ -26,6 +27,9 @@ private const val PAGE_SIZE = 50L
 // Så många av de senaste meddelandena visas i ett samtal
 private const val MAX_SHOWN_MESSAGES = 200L
 
+// Så många som har gillat dig visas samtidigt
+private const val MAX_SHOWN_LIKES = 50L
+
 // Så lång är förhandsvisningen i listan med samtal
 private const val PREVIEW_LENGTH = 200
 
@@ -40,6 +44,7 @@ class FirebaseMemberService : MemberService {
         database.collection("memberPhotos").document(id).collection("photos").document("$slot")
     private fun consentDoc(id: String) = database.collection("consents").document(id)
     private fun likesFrom(id: String) = database.collection("likes").document(id).collection("sent")
+    private fun likesTo(id: String) = database.collection("likedBy").document(id).collection("from")
     private fun blocksFor(viewer: String) = database.collection("hidden").document(viewer).collection("from")
 
     // Två medlemmar har alltid samma matchning, oavsett vem som valde först
@@ -125,7 +130,8 @@ class FirebaseMemberService : MemberService {
         }
         val matches = database.collection("matches").whereArrayContains("members", userId)
         matches.get(Source.SERVER).await().documents.forEach { closeMatch(userId, it.reference) }
-        deleteAll(likesFrom(userId))
+        deleteAll(likesFrom(userId)) { transaction, like -> transaction.delete(likesTo(like.id).document(userId)) }
+        deleteAll(likesTo(userId))
         write { it.delete(consentDoc(userId)) }
     }
 
@@ -153,18 +159,26 @@ class FirebaseMemberService : MemberService {
     override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) = firebaseCall<Unit>(30_000) {
         val like = likesFrom(userId).document(memberId)
         if (goal == null) {
-            write { it.delete(like) }
+            // Ett nej tack tar också bort den andras gillning ur listan över dem som har gillat dig
+            write {
+                it.delete(like)
+                it.delete(likesTo(memberId).document(userId))
+                it.delete(likesTo(userId).document(memberId))
+            }
         } else {
             // Nekas valet har den andra blockerat dig eller lämnat appen
             val saved = nullIfDenied {
-                write { it.set(like, mapOf("goal" to goal.name, "createdAt" to FieldValue.serverTimestamp())) }
+                val data = mapOf("goal" to goal.name, "createdAt" to FieldValue.serverTimestamp())
+                write {
+                    it.set(like, data)
+                    it.set(likesTo(memberId).document(userId), data)
+                }
             }
             if (saved != null) createMatch(userId, memberId, goal)
         }
     }
 
-    // Provar att skapa en matchning. Reglerna säger ja bara när den andra har valt samma sak,
-    // så ingen kan ta reda på vem som har valt en utan att själv välja personen.
+    // Provar att skapa en matchning. Reglerna säger ja bara när den andra har valt samma sak.
     private suspend fun createMatch(userId: String, memberId: String, goal: RelationshipGoal) {
         val possible = if (goal == RelationshipGoal.Both) {
             listOf(RelationshipGoal.Both, RelationshipGoal.Love, RelationshipGoal.Friendship)
@@ -214,6 +228,24 @@ class FirebaseMemberService : MemberService {
         awaitClose { registration.remove() }
     }
 
+    override fun likes(userId: String): Flow<List<MemberLike>> = callbackFlow {
+        val registration = likesTo(userId).orderBy("createdAt", Query.Direction.DESCENDING).limit(MAX_SHOWN_LIKES)
+            .addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    close(error)
+                } else if (snapshot != null) {
+                    trySend(snapshot.documents.mapNotNull { doc ->
+                        MemberLike(
+                            memberId = doc.id,
+                            goal = RelationshipGoal.entries.find { it.name == doc.getString("goal") } ?: return@mapNotNull null,
+                            createdAt = doc.instant("createdAt") ?: return@mapNotNull null
+                        )
+                    })
+                }
+            }
+        awaitClose { registration.remove() }
+    }
+
     override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = callbackFlow {
         val registration = matchDoc(userId, memberId).collection("messages")
             .orderBy("sentAt").limitToLast(MAX_SHOWN_MESSAGES)
@@ -246,7 +278,11 @@ class FirebaseMemberService : MemberService {
 
     override suspend fun unmatch(userId: String, memberId: String) = firebaseCall(60_000) {
         closeMatch(userId, matchDoc(userId, memberId))
-        write { it.delete(likesFrom(userId).document(memberId)) }
+        write {
+            it.delete(likesFrom(userId).document(memberId))
+            it.delete(likesTo(memberId).document(userId))
+            it.delete(likesTo(userId).document(memberId))
+        }
     }
 
     override fun blockedBy(userId: String): Flow<Set<String>> = callbackFlow {
@@ -265,7 +301,8 @@ class FirebaseMemberService : MemberService {
         nullIfDenied {
             write { it.set(blocksFor(memberId).document(userId), mapOf("createdAt" to FieldValue.serverTimestamp())) }
         }
-        Unit
+        // Den som är blockerad ska inte längre se att du har gillat personen
+        write { it.delete(likesTo(memberId).document(userId)) }
     }
 
     override suspend fun unblock(userId: String, memberId: String) = firebaseCall {
@@ -305,11 +342,20 @@ class FirebaseMemberService : MemberService {
     }
 
     // Tar bort alla dokument i en samling, en bit i taget
-    private suspend fun deleteAll(collection: CollectionReference) {
+    // also tar bort något mer som hör till varje dokument
+    private suspend fun deleteAll(
+        collection: CollectionReference,
+        also: (Transaction, DocumentSnapshot) -> Unit = { _, _ -> }
+    ) {
         while (true) {
-            val documents = collection.limit(300).get(Source.SERVER).await().documents
+            val documents = collection.limit(200).get(Source.SERVER).await().documents
             if (documents.isEmpty()) return
-            write { transaction -> documents.forEach { transaction.delete(it.reference) } }
+            write { transaction ->
+                documents.forEach {
+                    transaction.delete(it.reference)
+                    also(transaction, it)
+                }
+            }
         }
     }
 

@@ -42,6 +42,9 @@ data class MemberMatch(
         get() = lastMessage != null && !lastMessage.fromMe && (readAt == null || readAt < lastMessage.sentAt)
 }
 
+// Någon som har gillat dig
+data class MemberLike(val memberId: String, val goal: RelationshipGoal, val createdAt: Instant)
+
 // Allt som rör riktiga medlemmar. Firebase kontrollerar själv vem som får göra vad.
 interface MemberService {
 
@@ -79,6 +82,9 @@ interface MemberService {
 
     // Matchningarna, om och om igen så fort något ändras
     fun matches(userId: String): Flow<List<MemberMatch>>
+
+    // De som har gillat dig, om och om igen så fort något ändras
+    fun likes(userId: String): Flow<List<MemberLike>>
 
     // Meddelandena i ett samtal, det äldsta först
     fun messages(userId: String, memberId: String): Flow<List<ChatMessage>>

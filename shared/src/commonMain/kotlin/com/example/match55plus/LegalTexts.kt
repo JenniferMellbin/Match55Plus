@@ -67,7 +67,8 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "under Min profil, Synlig för andra.",
             "Vem som ser vad" to
                     "Andra medlemmar ser din profil när den är synlig. Bara du och din matchning ser era " +
-                    "meddelanden i appen. Den du väljer får veta det först när ni har valt varandra. En " +
+                    "meddelanden i appen. Den du väljer ser att du har gillat henne eller honom, och " +
+                    "om du valde kärlek, vänskap eller båda. Hoppar du över någon får personen inte veta det. En " +
                     "administratör läser anmälningar och kan då se den anmäldas profil. Den som driver appen har " +
                     "teknisk tillgång till databasen, men läser inte meddelanden om det inte krävs enligt lag " +
                     "eller för att utreda ett allvarligt fall.",

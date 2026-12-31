@@ -184,6 +184,7 @@ private class TestMembers : MemberService {
     override suspend fun loadPhoto(memberId: String, slot: Int): String? = null
     override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) = Unit
     override fun matches(userId: String): Flow<List<MemberMatch>> = flowOf(emptyList())
+    override fun likes(userId: String): Flow<List<MemberLike>> = flowOf(emptyList())
     override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = flowOf(emptyList())
     override suspend fun send(userId: String, memberId: String, text: String) = Unit
     override suspend fun markAsRead(userId: String, memberId: String) = Unit

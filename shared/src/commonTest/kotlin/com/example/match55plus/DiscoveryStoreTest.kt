@@ -118,4 +118,30 @@ class DiscoveryStoreTest {
         assertTrue("vald" in saved)
         assertFalse("hoppad0" in saved)
     }
+
+    @Test
+    fun answeringALikeCanChangeAnEarlierChoice() {
+        val store = DiscoveryStore()
+        val like = Match(member("a"), RelationshipGoal.Love)
+        assertTrue(store.isWaitingForAnswer(like))
+
+        // Olika val ger ingen matchning, så då kan man ändra sig
+        store.choose(member("a"), RelationshipGoal.Friendship)
+        assertTrue(store.isWaitingForAnswer(like))
+        store.answer(member("a"), RelationshipGoal.Love)
+        assertFalse(store.isWaitingForAnswer(like))
+        assertEquals(RelationshipGoal.Love, store.unsentChoices.single().goal)
+
+        // Efter nej tack kommer personen tillbaka bara om den gillar dig igen
+        store.answer(member("a"), null)
+        assertFalse(store.isWaitingForAnswer(like))
+        store.markAsSent(store.unsentChoices.single())
+        assertTrue(store.isWaitingForAnswer(like))
+
+        // Den man har avmatchat kommer inte tillbaka
+        store.unmatch(member("a"))
+        assertFalse(store.isWaitingForAnswer(like))
+        store.answer(member("a"), RelationshipGoal.Love)
+        assertTrue(store.hasUnmatched("a"))
+    }
 }

@@ -61,6 +61,10 @@ class FirebaseAccountDataStore(
         val likes = database.collection("likes").document(userId).collection("sent").get(Source.SERVER).await()
         sections += ExportSection("Medlemmar jag har valt", likes.documents.map { it.id to readable(it.data.orEmpty()) })
 
+        // Medlemmar som har gillat mig
+        val liked = database.collection("likedBy").document(userId).collection("from").get(Source.SERVER).await()
+        sections += ExportSection("Medlemmar som har gillat mig", liked.documents.map { it.id to readable(it.data.orEmpty()) })
+
         // Matchningar med alla meddelanden, även den andras, eftersom de är en del av samtalet
         val matches = database.collection("matches").whereArrayContains("members", userId).get(Source.SERVER).await()
         matches.documents.filter { it.getString("closedBy") == null }.forEach { match ->

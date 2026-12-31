@@ -153,6 +153,19 @@ class MemberStoreTest {
     }
 
     @Test
+    fun likesShowWhoIsWaitingForAnAnswer() {
+        fun like(id: String, at: Long) = MemberLike(id, RelationshipGoal.Love, Instant.fromEpochSeconds(at))
+        service.likes.value = listOf(like("bo", 1), like("cia", 2), like("borta", 3))
+        whileListening { store.likes.size == 2 }
+        assertEquals(listOf("cia", "bo"), store.likes.map { it.profile.id })
+
+        // Den som har blockerat dig och den du har matchat med visas inte
+        service.blockers.value = setOf("cia")
+        service.matches.value = listOf(match("bo"))
+        whileListening { store.likes.isEmpty() }
+    }
+
+    @Test
     fun leavingHidesTheProfileAndRemovesMatches() {
         runBlocking { store.publish(anna, emptyList(), visible = true) }
         service.matches.value = listOf(match("bo"))
@@ -168,6 +181,7 @@ class MemberStoreTest {
 private class FakeMemberService(private val members: List<Person>) : MemberService {
     val calls = mutableListOf<String>()
     val matches = MutableStateFlow<List<MemberMatch>>(emptyList())
+    val likes = MutableStateFlow<List<MemberLike>>(emptyList())
     val blockers = MutableStateFlow<Set<String>>(emptySet())
 
     override suspend fun loadStatus(userId: String) = MemberStatus()
@@ -187,6 +201,7 @@ private class FakeMemberService(private val members: List<Person>) : MemberServi
         calls += "choose $memberId $goal"
     }
     override fun matches(userId: String): Flow<List<MemberMatch>> = matches
+    override fun likes(userId: String): Flow<List<MemberLike>> = likes
     override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = MutableStateFlow(emptyList())
     override suspend fun send(userId: String, memberId: String, text: String) { calls += "send $memberId $text" }
     override suspend fun markAsRead(userId: String, memberId: String) { calls += "read $memberId" }

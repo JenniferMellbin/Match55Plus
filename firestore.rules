@@ -182,7 +182,7 @@ service cloud.firestore {
         && request.resource.data.acceptedAt == request.time;
     }
 
-    // Who I have chosen. Nobody else can read it, not even the person I chose.
+    // Who I have chosen. Only I can read it. The person I chose gets a copy in likedBy below.
     match /likes/{uid}/sent/{other} {
       allow get, list, delete: if owner(uid);
       allow create, update: if isMember() && me() == uid && uid != other
@@ -192,6 +192,21 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && exists(/databases/$(database)/documents/members/$(other))
         && !hasBlocked(uid, other) && !hasBlocked(other, uid);
+    }
+
+    // Who has chosen me. Only the person who was chosen can read the list.
+    match /likedBy/{viewer}/from/{other} {
+      allow get, list: if owner(viewer);
+      // Always the same choice as in likes, so that it can't be faked.
+      allow create, update: if isMember() && me() == other && viewer != other
+        && request.resource.data.keys().hasAll(['goal', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['goal', 'createdAt'])
+        && request.resource.data.goal == getAfter(/databases/$(database)/documents/likes/$(other)/sent/$(viewer)).data.goal
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/members/$(viewer))
+        && !hasBlocked(viewer, other) && !hasBlocked(other, viewer);
+      // The viewer can say no thanks, and the other can take it back.
+      allow delete: if owner(viewer) || owner(other);
     }
 
     // What two choices have in common, or null when it isn't a match.

@@ -146,7 +146,8 @@ private fun FirstTimeVisible(
             "Ditt namn, din ålder, ort och län",
             "Dina bilder, din presentation och dina intressen",
             "Om du är kvinna, man eller annat",
-            "Om du söker kärlek, vänskap eller båda"
+            "Om du söker kärlek, vänskap eller båda",
+            "Att du har gillat någon. Det ser bara den du har gillat."
         )
     )
     BulletCard(
@@ -154,7 +155,7 @@ private fun FirstTimeVisible(
         listOf(
             "Din e-postadress och ditt födelsedatum",
             "Vem du vill träffa",
-            "Vem du har valt, om ni inte har valt varandra"
+            "Vem du har hoppat över"
         )
     )
 
