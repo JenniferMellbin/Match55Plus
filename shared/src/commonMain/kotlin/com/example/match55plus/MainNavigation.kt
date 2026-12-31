@@ -32,7 +32,7 @@ internal val profileIcon = ImageVector.Builder(
 }.build()
 
 private val discoverIcon = ImageVector.Builder(
-    "Profiler", 24.dp, 24.dp, 24f, 24f
+    "Upptäck", 24.dp, 24.dp, 24f, 24f
 ).apply {
     path(
         fill = null,
@@ -93,7 +93,7 @@ fun MainNavigation(
             val tabs = listOf(
                 Triple(
                     AppScreen.Discover,
-                    "Profiler",
+                    "Upptäck",
                     discoverIcon
                 ),
                 Triple(
