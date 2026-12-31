@@ -7,7 +7,8 @@ import platform.Foundation.NSProcessInfo
 // Startar appens gemensamma skärmar på iPhone
 fun MainViewController() = ComposeUIViewController {
     when (val page = screenshotPage()) {
-        null -> App()
+        // Inloggningen är inte kopplad på iPhone än, så där öppnas provversionen
+        null -> DemoApp()
         else -> TestModeApp(startScreen = page)
     }
 }

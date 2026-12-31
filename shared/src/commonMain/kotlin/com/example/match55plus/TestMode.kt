@@ -13,8 +13,7 @@ import kotlinx.datetime.LocalDate
 import match55plus.shared.generated.resources.Res
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
-// Visar knappen Admin på första sidan. Den som vill titta på appen slipper då skapa ett konto.
-// Sätt till false innan appen släpps.
+// Låter testanvändaren logga in under Logga in med e-post. Sätt till false innan appen släpps.
 internal const val SHOW_TEST_LOGIN = true
 
 // Testanvändaren. Uppgifterna är inte hemliga, för de öppnar bara testläget och aldrig ett riktigt konto.
@@ -30,6 +29,9 @@ internal fun isTestLogin(name: String, password: String): Boolean =
 @Composable
 internal fun TestModeApp(
     startScreen: AppScreen = AppScreen.Profile,
+
+    // Visar sidan Anmälningar med en påhittad anmälan. Provversionen som delas med andra visar den inte.
+    showReports: Boolean = true,
     photoPicker: PhotoPicker? = null,
     fileSaver: FileSaver? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
@@ -39,7 +41,7 @@ internal fun TestModeApp(
     val profile = remember { TestProfile() }
     val activity = remember { TestActivity() }
     val chats = remember { TestChats() }
-    val members = remember { TestMembers() }
+    val members = remember { TestMembers(showReports) }
     val admin = remember { TestAdmin() }
     App(
         authService = auth,
@@ -159,8 +161,8 @@ private class TestChats : MemberChatStore {
 }
 
 // Inga riktiga medlemmar. Den egna profilen går att visa och dölja, men ingen annan ser den.
-private class TestMembers : MemberService {
-    private var status = MemberStatus(admin = true)
+private class TestMembers(admin: Boolean) : MemberService {
+    private var status = MemberStatus(admin = admin)
 
     override suspend fun loadStatus(userId: String): MemberStatus = status
     override suspend fun saveConsent(userId: String) = Unit

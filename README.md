@@ -37,7 +37,7 @@ Texten är stor, stegen är få och tryggheten kommer först.
 | Cloud Firestore | profiler, matchningar och meddelanden |
 | WorkManager | notiser på Android |
 
-Android är längst framme. På iPhone visas skärmarna, men inloggningen är inte kopplad än.
+Android är längst framme. På iPhone öppnas provversionen, eftersom inloggningen inte är kopplad där än.
 
 ## Så är projektet uppdelat
 
@@ -52,12 +52,6 @@ Android är längst framme. På iPhone visas skärmarna, men inloggningen är in
 
 Öppna [provversionen](https://github.com/JenniferMellbin/Match55Plus/releases/tag/provversion) på telefonen och hämta
 `Match55plus-prov.apk`. Du behöver inget konto, alla personer är påhittade och inget skickas till Firebase.
-
-## Prova appen utan konto i Android Studio
-
-Tryck på **Admin, prova utan inloggning** på första sidan. Då öppnas Min profil i ett testläge.
-Det går också att välja **Logga in med e-post** och skriva användarnamnet `admin` och lösenordet `hello`.
-Inget hämtas från Firebase, och allt nollställs när du loggar ut.
 
 ## Kör appen
 

@@ -27,7 +27,11 @@ fun DemoApp(
     var started by remember { mutableStateOf(false) }
     if (started) {
         TestModeApp(
-            photoPicker = photoPicker, fileSaver = fileSaver, backHandler = backHandler, onExit = { started = false }
+            showReports = false,
+            photoPicker = photoPicker,
+            fileSaver = fileSaver,
+            backHandler = backHandler,
+            onExit = { started = false }
         )
     } else {
         DemoWelcome(onStart = { started = true })
