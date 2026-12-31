@@ -31,6 +31,7 @@ internal fun isTestLogin(name: String, password: String): Boolean =
 internal fun TestModeApp(
     startScreen: AppScreen = AppScreen.Profile,
     photoPicker: PhotoPicker? = null,
+    fileSaver: FileSaver? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     onExit: () -> Unit = {}
 ) {
@@ -48,7 +49,9 @@ internal fun TestModeApp(
         memberChatStore = chats,
         memberService = members,
         adminService = admin,
+        accountDataStore = remember { TestData(profile) },
         photoPicker = photoPicker,
+        fileSaver = fileSaver,
         backHandler = backHandler,
         startScreen = startScreen
     )
@@ -69,6 +72,26 @@ private class TestAuth(private val onExit: () -> Unit) : AuthService {
 private object TestBirthDate : BirthDateStore {
     override suspend fun load(userId: String): LocalDate = LocalDate(1945, 2, 2)
     override suspend fun save(userId: String, birthDate: LocalDate) = Unit
+}
+
+// Kopian av uppgifterna i testläget. Kontot går inte att radera här, eftersom det inte finns något riktigt konto.
+private class TestData(private val profile: TestProfile) : AccountDataStore {
+    override suspend fun deleteAll(userId: String) = error("Testläget har inget konto")
+
+    override suspend fun loadAll(userId: String): DataExport {
+        val draft = profile.load(userId)
+        return DataExport(
+            listOf(
+                ExportSection("Konto", listOf("E-postadress" to "test@example.com")),
+                ExportSection(
+                    "Om mig",
+                    listOf("Namn" to draft.displayName, "Ort" to draft.city, "Intressen" to draft.interests,
+                        "Presentation" to draft.introduction)
+                )
+            ),
+            draft.photos
+        )
+    }
 }
 
 // En kopia av Jennifers profil. Den går att ändra så länge testläget är öppet, men hennes riktiga konto påverkas inte.

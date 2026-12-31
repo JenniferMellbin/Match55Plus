@@ -54,6 +54,7 @@ class AccountDeletionTest {
     }
 
     private inner class FakeData(private val result: Result<Unit>) : AccountDataStore {
+        override suspend fun loadAll(userId: String) = DataExport(emptyList(), emptyList())
         override suspend fun deleteAll(userId: String) {
             calls += "data $userId"
             result.getOrThrow()

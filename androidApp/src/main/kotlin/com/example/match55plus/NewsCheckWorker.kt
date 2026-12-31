@@ -70,6 +70,7 @@ internal class NoticeSettings(private val context: Context) {
 class NewsCheckWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
 
     override suspend fun doWork(): Result {
+        FirestoreSetup.configure(applicationContext)
         val settings = NoticeSettings(applicationContext)
         val userId = FirebaseAuth.getInstance().currentUser?.uid
         if (userId == null || !settings.enabled || !settings.isAllowed()) return Result.success()

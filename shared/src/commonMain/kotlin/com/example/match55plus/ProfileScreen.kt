@@ -26,7 +26,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Startsidan och sidorna under Min profil
-enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, Reports, DeleteAccount }
+enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, MyData, Reports, DeleteAccount }
 
 // Min profil. Det som sparas här visas för andra först när medlemmen har sagt ja under Synlig för andra.
 @Composable
@@ -48,6 +48,8 @@ internal fun ProfileScreen(
     onDeleteAccount: suspend (password: String) -> DeleteResult = { DeleteResult.NotFinished },
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     photoPicker: PhotoPicker? = null,
+    loadMyData: (suspend () -> DataExport)? = null,
+    fileSaver: FileSaver? = null,
     notices: Notices? = null,
     onShowGuide: () -> Unit = {}
 ) {
@@ -106,7 +108,8 @@ internal fun ProfileScreen(
         when {
             isSaving || photoBusy -> Unit
             page == ProfilePage.About && draft != savedDraft -> confirmLeave = true
-            page == ProfilePage.DeleteAccount || page == ProfilePage.Reports -> onPageChange(ProfilePage.Settings)
+            page == ProfilePage.DeleteAccount || page == ProfilePage.Reports || page == ProfilePage.MyData ->
+                onPageChange(ProfilePage.Settings)
             else -> onPageChange(ProfilePage.Home)
         }
     }
@@ -201,6 +204,10 @@ internal fun ProfileScreen(
                     ProfileRow("Hjälp att komma igång", "Gå igenom din profil steg för steg", onClick = onShowGuide)
                     ProfileRow("Trygghet", "Råd när du träffar nya människor") { showLegalText(LegalText.Safety) }
                     if (SHOW_EXAMPLE_PROFILES) ResetExamplesRow(onReset)
+                    ProfileRow(
+                        "Mina uppgifter", "Hämta en kopia, rätta eller ta bort",
+                        onClick = { onPageChange(ProfilePage.MyData) }
+                    )
                     LegalLink("Användarvillkor") { showLegalText(LegalText.Terms) }
                     LegalLink("Integritetspolicy") { showLegalText(LegalText.Privacy) }
                     OutlineButton("Logga ut", onClick = onLogout)
@@ -208,6 +215,11 @@ internal fun ProfileScreen(
                         "Radera konto", "Tar bort din profil och allt vi har sparat om dig",
                         onClick = { onPageChange(ProfilePage.DeleteAccount) }
                     )
+                }
+
+                ProfilePage.MyData -> {
+                    PageHeader("Mina uppgifter", onBack = { goBack() }, backLabel = "Inställningar")
+                    MyDataContent(loadMyData, fileSaver, onOpen = onPageChange, onBusy = { isSaving = it })
                 }
 
                 ProfilePage.Reports -> {

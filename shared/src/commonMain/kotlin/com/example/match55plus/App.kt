@@ -79,6 +79,7 @@ fun App(
     adminService: AdminService? = null,
     backHandler: @Composable (Boolean, () -> Unit) -> Unit = { _, _ -> },
     photoPicker: PhotoPicker? = null,
+    fileSaver: FileSaver? = null,
     notices: Notices? = null,
     // Sidan som en notis vill öppna. onPageOpened anropas när den är öppnad.
     openPage: AppScreen? = null,
@@ -89,7 +90,7 @@ fun App(
     // Testläget är en egen kopia av appen, helt skild från Firebase och det riktiga kontot
     var testMode by remember { mutableStateOf(false) }
     if (testMode) {
-        TestModeApp(photoPicker = photoPicker, backHandler = backHandler, onExit = { testMode = false })
+        TestModeApp(photoPicker = photoPicker, fileSaver = fileSaver, backHandler = backHandler, onExit = { testMode = false })
         return
     }
 
@@ -264,6 +265,17 @@ fun App(
 
     // Loggar ut och går tillbaka till välkomstskärmen
     fun logout() {
+        val userId = signedInUser?.uid
+        val photosAreOnAccount = memberStore.hasPublished(ownProfile.saved.photos)
+        if (userId != null) scope.launch {
+            try {
+                profileDraftStore?.forget(userId, photosAreOnAccount)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Utkastet ligger kvar i appens egen mapp, som andra appar inte kommer åt
+            }
+        }
         authService?.logout()
         signedInUser = null
         ageConfirmedFor = null
@@ -362,9 +374,12 @@ fun App(
             // Medlemsskärmarna öppnas först när åldern är kontrollerad
             val needsAgeCheck = member != null && ageConfirmedFor != member.uid
             // Reklamen väntar tills en eventuell matchning har visats klart
-            val adVisible = showAd && !showGuide && newMatch == null && member != null &&
+            val adVisible = showAd && memberStore.status.termsAccepted && !showGuide && newMatch == null && member != null &&
                     !needsAgeCheck && activityLoaded && currentScreen == AppScreen.Discover
-            val showNavigation = member != null && !showGuide && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
+            // Villkoren har ändrats sedan medlemmen sa ja
+            val needsNewConsent = member != null && !needsAgeCheck && activityLoaded &&
+                    memberStore.status.published != null && !memberStore.status.termsAccepted
+            val showNavigation = member != null && !needsNewConsent && !showGuide && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
                     currentScreen != AppScreen.Chat &&
                     currentScreen != AppScreen.Report && newMatch == null && !adVisible &&
                     (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home)
@@ -418,6 +433,12 @@ fun App(
                         profilePage = ProfilePage.DeleteAccount
                         currentScreen = AppScreen.Profile
                     },
+                    onLogout = { logout() }
+                )
+            } else if (needsNewConsent) {
+                NewTermsScreen(
+                    onAccept = { memberStore.acceptTerms() },
+                    onWithdraw = { memberStore.leave() },
                     onLogout = { logout() }
                 )
             } else if (member != null && showGuide) {
@@ -641,6 +662,8 @@ fun App(
                             onDeleteAccount = { password -> deleteAccount(user, password) },
                             backHandler = backHandler,
                             photoPicker = photoPicker,
+                            loadMyData = accountDataStore?.let { store -> { store.loadAll(user.uid) } },
+                            fileSaver = fileSaver,
                             notices = notices,
                             onShowGuide = {
                                 profilePage = ProfilePage.Home
@@ -679,7 +702,7 @@ fun App(
             }
 
             // Firar matchningen ovanpå Upptäck
-            newMatch?.takeIf { member != null && !needsAgeCheck }?.let { match ->
+            newMatch?.takeIf { member != null && !needsAgeCheck && !needsNewConsent }?.let { match ->
                 backHandler(true) { newMatch = null }
                 key(match.profile.id) {
                     MatchCelebration(

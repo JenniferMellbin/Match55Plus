@@ -59,6 +59,9 @@ interface ProfileDraftStore {
         save(userId, draft)
         return ProfileSaveResult(ProfileSyncStatus.LocalOnly)
     }
+
+    // Tar bort utkastet från telefonen vid utloggning. Det som bara finns på telefonen ligger kvar.
+    suspend fun forget(userId: String, photosAreOnAccount: Boolean) = Unit
 }
 
 /** Status shown to the user; a local save is never reported as a cloud save. */

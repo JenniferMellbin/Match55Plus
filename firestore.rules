@@ -25,8 +25,10 @@ service cloud.firestore {
         && request.resource.data.day >= 1 && request.resource.data.day <= 31
         && atLeast55(request.resource.data.year, request.resource.data.month, request.resource.data.day)
         && request.resource.data.createdAt == request.time;
-      // Only used when the member deletes the whole account.
-      allow delete: if request.auth != null && request.auth.uid == uid;
+      // Only together with the rest of the account. Otherwise the birth date could be swapped for another one.
+      allow delete: if request.auth != null && request.auth.uid == uid
+        && !existsAfter(/databases/$(database)/documents/members/$(uid))
+        && !existsAfter(/databases/$(database)/documents/privateProfiles/$(uid));
     }
     // Private choices and blocks. Only the owner can read or change them.
     match /memberActivity/{uid} {
@@ -281,8 +283,18 @@ service cloud.firestore {
     }
 
     // Reports can be sent by members but only be read and handled by an admin.
+    // At most three about the same person, and only about someone the member has come across.
+    function canReport(reportId, about) {
+      let id = me() + '_' + about + '_';
+      return reportId in [id + '1', id + '2', id + '3']
+        && (exists(/databases/$(database)/documents/members/$(about))
+          || exists(/databases/$(database)/documents/likes/$(me())/sent/$(about))
+          || exists(/databases/$(database)/documents/matches/$(pairId(me(), about))));
+    }
     match /reports/{reportId} {
-      allow create: if isMember()
+      // Members can read what they have sent, for the copy of their own data.
+      allow get, list: if signedIn() && resource.data.from == me();
+      allow create: if isMember() && canReport(reportId, request.resource.data.about)
         && request.resource.data.keys().hasAll(['from', 'about', 'aboutName', 'reason', 'details', 'status', 'createdAt'])
         && request.resource.data.keys().hasOnly(['from', 'about', 'aboutName', 'reason', 'details', 'status', 'createdAt'])
         && request.resource.data.from == me()

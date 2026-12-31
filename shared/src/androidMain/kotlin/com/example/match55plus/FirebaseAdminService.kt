@@ -1,5 +1,6 @@
 package com.example.match55plus
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -16,9 +17,21 @@ class FirebaseAdminService : AdminService {
     private fun reportDoc(report: MemberReport) = database.collection("reports").document(report.id)
     private fun suspendedDoc(report: MemberReport) = database.collection("suspended").document(report.aboutId)
 
-    override suspend fun loadReports(): List<MemberReport> = firebaseCall {
+    override suspend fun loadReports(): List<MemberReport> = firebaseCall(30_000) {
+        deleteOldReports()
         database.collection("reports").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
             .get(Source.SERVER).await().documents.mapNotNull { toReport(it) }
+    }
+
+    // Anmälningar sparas i högst ett år. De som hör till en avstängning behövs så länge den gäller.
+    private suspend fun deleteOldReports() {
+        val yearAgo = Timestamp(Timestamp.now().seconds - 365L * 24 * 60 * 60, 0)
+        val old = database.collection("reports").whereLessThan("createdAt", yearAgo).limit(300)
+            .get(Source.SERVER).await().documents.filter { it.getString("status") != "suspended" }
+        if (old.isEmpty()) return
+        val batch = database.batch()
+        old.forEach { batch.delete(it.reference) }
+        batch.commit().await()
     }
 
     override suspend fun closeReport(report: MemberReport) = handle(report, "closed")

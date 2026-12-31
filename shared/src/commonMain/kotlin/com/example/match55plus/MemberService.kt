@@ -4,7 +4,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 // Versionen av villkoren som medlemmen godkänner. Byt datum när texterna ändras på ett viktigt sätt.
-const val TERMS_VERSION = "2026-12-30"
+const val TERMS_VERSION = "2026-12-31"
 
 // Läget för det egna kontot bland medlemmarna
 data class MemberStatus(
@@ -18,7 +18,10 @@ data class MemberStatus(
     val suspended: Boolean = false,
 
     // Får kontot läsa anmälningar?
-    val admin: Boolean = false
+    val admin: Boolean = false,
+
+    // Har medlemmen sagt ja till den senaste versionen av villkoren?
+    val termsAccepted: Boolean = true
 )
 
 // En del av alla medlemmar. last används för att hämta nästa del och är null när alla är hämtade.

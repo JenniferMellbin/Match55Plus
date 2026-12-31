@@ -20,7 +20,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.jetbrains.compose.resources.decodeToImageBitmap
 import org.jetbrains.compose.resources.painterResource
 
 // Så många bilder hålls färdiga att visa. Fler skulle ta för mycket minne i äldre telefoner.
@@ -71,9 +70,11 @@ internal class MemberPhotos(
                 val file = files[key] ?: load(person.id, slot)?.let { Base64.decode(it) }
                 if (file != null) {
                     files[key] = file
-                    images[key] = withContext(Dispatchers.Default) { file.decodeToImageBitmap() }
-                    oldestFirst.add(key)
-                    removeOldest()
+                    withContext(Dispatchers.Default) { safeImage(file) }?.let {
+                        images[key] = it
+                        oldestFirst.add(key)
+                        removeOldest()
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

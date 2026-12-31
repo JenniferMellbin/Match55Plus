@@ -2,7 +2,7 @@
  * Skickar ett mejl när någon har gjort en anmälan i Match55plus.
  *
  * Skriptet ligger på script.google.com och körs av Google var femte minut, även när datorn är avstängd.
- * Det läser bara anmälningarna och ändrar ingenting. Mejlet innehåller aldrig det som medlemmen har skrivit.
+ * Det läser bara anmälningarna och ändrar ingenting. Mejlet innehåller bara orsaken, aldrig namn eller något som en medlem har skrivit.
  */
 
 // Fyll i adressen i skriptet på script.google.com. Den ska inte ligga på GitHub.
@@ -34,7 +34,7 @@ function kontrolleraAnmalningar() {
   const nya = hamtaAnmalningar(minne.getProperty('senaste') || new Date().toISOString());
   if (nya.length === 0) return;
 
-  const rader = nya.map(it => '• ' + (REASONS[it.reason] || 'Något annat') + ', gäller ' + it.aboutName);
+  const rader = nya.map(it => '• ' + (REASONS[it.reason] || 'Något annat'));
   MailApp.sendEmail(MAIL_TO,
     nya.length === 1 ? 'Match55plus: ny anmälan' : 'Match55plus: ' + nya.length + ' nya anmälningar',
     rader.join('\n') + '\n\nÖppna appen och gå till Min profil, Inställningar, Anmälningar.');
@@ -51,7 +51,7 @@ function hamtaAnmalningar(efter) {
       payload: JSON.stringify({
         structuredQuery: {
           from: [{ collectionId: 'reports' }],
-          select: { fields: [{ fieldPath: 'reason' }, { fieldPath: 'aboutName' }, { fieldPath: 'createdAt' }] },
+          select: { fields: [{ fieldPath: 'reason' }, { fieldPath: 'createdAt' }] },
           where: {
             fieldFilter: {
               field: { fieldPath: 'createdAt' }, op: 'GREATER_THAN', value: { timestampValue: efter }
@@ -66,7 +66,6 @@ function hamtaAnmalningar(efter) {
     const falt = it.document.fields;
     return {
       reason: falt.reason.stringValue,
-      aboutName: falt.aboutName.stringValue,
       createdAt: falt.createdAt.timestampValue
     };
   });

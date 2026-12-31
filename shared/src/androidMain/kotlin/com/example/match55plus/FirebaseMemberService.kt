@@ -11,6 +11,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.Transaction
+import java.io.IOException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
@@ -58,11 +59,13 @@ class FirebaseMemberService : MemberService {
             val own = async { memberDoc(userId).get().await() }
             val suspended = async { database.collection("suspended").document(userId).get().await().exists() }
             val admin = async { database.collection("admins").document(userId).get().await().exists() }
+            val consent = async { consentDoc(userId).get().await().getString("version") }
             MemberStatus(
                 published = toPerson(own.await()),
                 visible = own.await().getBoolean("visible") == true,
                 suspended = suspended.await(),
-                admin = admin.await()
+                admin = admin.await(),
+                termsAccepted = consent.await() == TERMS_VERSION
             )
         }
     }
@@ -269,20 +272,23 @@ class FirebaseMemberService : MemberService {
         write { it.delete(blocksFor(memberId).document(userId)) }
     }
 
-    override suspend fun report(userId: String, person: Person, reason: ReportReason, details: String) = firebaseCall {
-        write {
-            it.set(
-                database.collection("reports").document(),
-                mapOf(
-                    "from" to userId,
-                    "about" to person.id,
-                    "aboutName" to person.name,
-                    "reason" to reason.name,
-                    "details" to details,
-                    "status" to "new",
-                    "createdAt" to FieldValue.serverTimestamp()
-                )
-            )
+    // Reglerna tillåter tre anmälningar om samma person, så att ingen kan skicka hur många som helst
+    override suspend fun report(userId: String, person: Person, reason: ReportReason, details: String) = firebaseCall(30_000) {
+        val data = mapOf(
+            "from" to userId,
+            "about" to person.id,
+            "aboutName" to person.name,
+            "reason" to reason.name,
+            "details" to details,
+            "status" to "new",
+            "createdAt" to FieldValue.serverTimestamp()
+        )
+        val documents = (1..3).map { database.collection("reports").document("${userId}_${person.id}_$it") }
+        val sent = documents.any { document -> nullIfDenied { write { it.set(document, data) } } != null }
+
+        // Är alla tre redan skickade finns anmälan hos administratören
+        if (!sent && nullIfDenied { documents.last().get(Source.SERVER).await().exists() } != true) {
+            throw IOException("Anmälan kunde inte skickas")
         }
     }
 

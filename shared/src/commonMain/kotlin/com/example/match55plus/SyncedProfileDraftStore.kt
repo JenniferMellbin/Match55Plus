@@ -49,4 +49,11 @@ class SyncedProfileDraftStore(
             ProfileSaveResult(ProfileSyncStatus.LocalOnly)
         }
     }
+
+    // Ändringar som inte är skickade och bilder som inte finns på kontot skulle annars gå förlorade
+    override suspend fun forget(userId: String, photosAreOnAccount: Boolean) {
+        val cached = local.load(userId) ?: return
+        if (cached.pendingSync || (cached.photos.isNotEmpty() && !photosAreOnAccount)) return
+        local.forget(userId, photosAreOnAccount)
+    }
 }

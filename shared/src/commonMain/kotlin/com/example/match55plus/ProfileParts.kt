@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
-import org.jetbrains.compose.resources.decodeToImageBitmap
 
 // Reglage, för Inställningar
 internal val settingsIcon = ImageVector.Builder("Inställningar", 24.dp, 24.dp, 24f, 24f).apply {
@@ -170,5 +169,5 @@ internal fun ProfileRow(
 @OptIn(ExperimentalEncodingApi::class)
 @Composable
 internal fun rememberProfileImage(photo: String?): ImageBitmap? = remember(photo) {
-    photo?.let { runCatching { Base64.decode(it).decodeToImageBitmap() }.getOrNull() }
+    photo?.let { runCatching { Base64.decode(it) }.getOrNull()?.let { file -> safeImage(file) } }
 }

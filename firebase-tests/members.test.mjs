@@ -293,14 +293,34 @@ test('reports can be sent by members and only be read by an admin', async () => 
   await seedMember('anna');
   await seedMember('bo');
   await seed((store) => setDoc(doc(store, 'admins/jennifer'), { addedAt: new Date() }));
-  const sent = await assertSucceeds(addDoc(collection(db('anna'), 'reports'), report()));
+  const sending = (uid, id, changes) => setDoc(doc(db(uid), `reports/${id}`), report(changes));
+  await assertFails(addDoc(collection(db('anna'), 'reports'), report()));
+  await assertSucceeds(sending('anna', 'anna_bo_1'));
+  await assertFails(sending('anna', 'anna_bo_1'));
+  const sent = doc(db('anna'), 'reports/anna_bo_1');
   for (const change of [{ from: 'bo' }, { about: 'anna' }, { reason: 'X' }, { details: 'x'.repeat(1001) },
     { status: 'closed' }, { createdAt: new Date(0) }, { extra: 1 }]) {
-    await assertFails(addDoc(collection(db('anna'), 'reports'), report(change)));
+    const { from, about } = report(change);
+    await assertFails(sending('anna', `${from}_${about}_2`, change));
   }
-  await assertFails(addDoc(collection(db('dan'), 'reports'), report({ from: 'dan' })));
+  await assertFails(sending('dan', 'dan_bo_1', { from: 'dan' }));
+
+  // Högst tre om samma person, och aldrig om någon som inte finns
+  await assertFails(sending('anna', 'anna_okand_1', { about: 'okand' }));
+  await assertSucceeds(sending('anna', 'anna_bo_2'));
+  await assertSucceeds(sending('anna', 'anna_bo_3'));
+  await assertFails(sending('anna', 'anna_bo_4'));
+
+  // En bedragare som raderar sitt konto går fortfarande att anmäla
+  await seed((store) => setDoc(doc(store, 'likes/anna/sent/borta'), { goal: 'Love', createdAt: new Date() }));
+  await assertSucceeds(sending('anna', 'anna_borta_1', { about: 'borta' }));
+
+  // Den som har skickat en anmälan får läsa sin egen, men inget annat
+  await assertSucceeds(getDoc(sent));
+  await assertSucceeds(getDocs(query(collection(db('anna'), 'reports'), where('from', '==', 'anna'))));
+  await assertFails(getDocs(query(collection(db('bo'), 'reports'), where('about', '==', 'bo'))));
   for (const uid of ['anna', 'bo']) {
-    await assertFails(getDoc(doc(db(uid), `reports/${sent.id}`)));
+    if (uid !== 'anna') await assertFails(getDoc(doc(db(uid), `reports/${sent.id}`)));
     await assertFails(getDocs(collection(db(uid), 'reports')));
     await assertFails(deleteDoc(doc(db(uid), `reports/${sent.id}`)));
   }
@@ -332,6 +352,20 @@ test('an admin can close an account, and then it cannot do anything', async () =
   await assertFails(send(db('bo'), 'anna_bo', 'bo', 'Hej'));
   await assertFails(setDoc(doc(db('bo'), 'likes/bo/sent/anna'), like('Love')));
   await assertFails(getDoc(doc(db('bo'), 'members/anna')));
+});
+test('a birth date cannot be swapped while the account is in use', async () => {
+  await seedMember('anna');
+  await seed((store) => setDoc(doc(store, 'privateProfiles/anna'), { displayName: 'Anna' }));
+  const mine = db('anna');
+  await assertFails(deleteDoc(doc(mine, 'birthDates/anna')));
+  await assertSucceeds(deleteDoc(doc(mine, 'members/anna')));
+  await assertFails(deleteDoc(doc(mine, 'birthDates/anna')));
+
+  // När hela kontot raderas försvinner allt på en gång
+  const batch = writeBatch(mine);
+  batch.delete(doc(mine, 'privateProfiles/anna'));
+  batch.delete(doc(mine, 'birthDates/anna'));
+  await assertSucceeds(batch.commit());
 });
 test('nobody can make themselves an admin', async () => {
   await seedMember('anna');

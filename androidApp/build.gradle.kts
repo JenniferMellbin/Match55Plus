@@ -115,7 +115,8 @@ android {
         resValue(
             "string",
             "fb_login_protocol_scheme",
-            "fb$facebookAppId"
+            // Utan ett id ska appen inte ta emot Facebooks vanliga länkar
+            if (facebookAppId.isBlank()) "match55-facebook-off" else "fb$facebookAppId"
         )
     }
 

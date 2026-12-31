@@ -155,6 +155,15 @@ internal class MemberStore(private val service: MemberService?, private val user
         retrying { publish(profile, photos, status.visible) }
     }
 
+    // Sparar ett nytt ja när villkoren har ändrats
+    suspend fun acceptTerms() {
+        checkNotNull(service).saveConsent(userId)
+        status = status.copy(termsAccepted = true)
+    }
+
+    // Finns bilderna även på kontot? Då behövs de inte på telefonen efter en utloggning.
+    fun hasPublished(photos: List<String>): Boolean = status.published?.photoIds == photos.map { photoIdOf(it) }
+
     // Tar tillbaka samtycket. Profilen, matchningarna och samtalen försvinner, men kontot finns kvar.
     suspend fun leave() {
         checkNotNull(service).leave(userId)

@@ -77,10 +77,21 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Apple gäller även deras villkor. Vi säljer inte dina uppgifter.",
             "Hur länge vi sparar" to
                     "Tills du raderar kontot. Då tas profil, bilder, val, matchningar, meddelanden och födelsedatum " +
-                    "bort direkt. Anmälningar sparas i högst 12 månader.",
+                    "bort direkt. Avslutar du en matchning raderas samtalet för er båda. En anmälan sparas i högst " +
+                    "12 månader, eller så länge någon är avstängd på grund av den.",
+            "Automatiska beslut" to
+                    "Appen väljer vilka profiler du ser efter det du själv har valt, till exempel ålder och avstånd. " +
+                    "Varningen för bedrägeri letar efter vissa ord direkt i din telefon och skickar inget vidare. " +
+                    "Bara en människa kan stänga av ett konto.",
+            "I din telefon" to
+                    "Meddelanden och andras profiler sparas inte som filer i telefonen. Ditt eget utkast kan ligga " +
+                    "kvar i appen om det inte hann skickas eller om bilderna inte finns på kontot. Slår du på notiser " +
+                    "minns telefonen när den senast tittade efter nytt.",
             "Dina rättigheter" to
-                    "Du kan få veta vad vi har sparat, rätta det, få det raderat eller få ut en kopia. Skriv till " +
-                    "$CONTACT_EMAIL. Är du inte nöjd kan du klaga hos Integritetsskyddsmyndigheten, imy.se."
+                    "Under Min profil, Inställningar, Mina uppgifter kan du hämta en kopia av allt vi har sparat, rätta " +
+                    "det, ta tillbaka ditt samtycke eller radera kontot. Du kan också be oss att begränsa hur vi " +
+                    "använder uppgifterna eller invända mot det. Skriv till $CONTACT_EMAIL, så svarar vi inom en " +
+                    "månad. Är du inte nöjd kan du klaga hos Integritetsskyddsmyndigheten, imy.se."
         )
     ),
 

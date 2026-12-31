@@ -63,6 +63,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         super.onCreate(savedInstanceState)
+        FirestoreSetup.configure(applicationContext)
         socialSignIn = AndroidSocialSignIn(this)
         if (savedInstanceState == null) openPage = pageFrom(intent)
 
@@ -95,6 +96,7 @@ class MainActivity : ComponentActivity() {
                 adminService = FirebaseAdminService(),
                 backHandler = { enabled, onBack -> BackHandler(enabled, onBack) },
                 photoPicker = { onBusy, onPicked -> rememberAndroidPhotoPicker(onBusy, onPicked) },
+                fileSaver = { onResult -> rememberAndroidFileSaver(onResult) },
                 notices = { rememberAndroidNotices() },
                 openPage = openPage,
                 onPageOpened = { openPage = null }

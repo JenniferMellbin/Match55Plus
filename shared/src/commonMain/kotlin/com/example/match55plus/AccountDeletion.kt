@@ -10,9 +10,14 @@ class WrongPasswordException(cause: Throwable? = null) : Exception(cause)
 // För många försök på kort tid
 class TooManyAttemptsException(cause: Throwable? = null) : Exception(cause)
 
-// Tar bort allt som är sparat om en användare, både på kontot och på telefonen
+// Allt som är sparat om en användare, både på kontot och på telefonen
 interface AccountDataStore {
+
+    // Tar bort allt
     suspend fun deleteAll(userId: String)
+
+    // Hämtar en kopia av allt
+    suspend fun loadAll(userId: String): DataExport
 }
 
 // Hur det gick att radera kontot

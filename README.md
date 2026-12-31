@@ -22,7 +22,8 @@ Texten är stor, stegen är få och tryggheten kommer först.
 - Din profil visas för andra först när du själv har sagt ja
 - Appen varnar för meddelanden om pengar, koder och misstänkta länkar
 - Du kan avmatcha, blockera och anmäla
-- Du kan radera ditt konto och dina uppgifter i appen
+- Du kan hämta en kopia av dina uppgifter, ta tillbaka ditt samtycke och radera kontot i appen
+- Hur appen följer GDPR står i `docs/gdpr.md`
 - Reglerna i `firestore.rules` bestämmer vem som får läsa och ändra vad
 
 ## Tekniken

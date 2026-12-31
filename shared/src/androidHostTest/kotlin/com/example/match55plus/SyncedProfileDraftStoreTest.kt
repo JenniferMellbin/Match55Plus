@@ -86,7 +86,21 @@ class SyncedProfileDraftStoreTest {
         assertEquals(emptyList(), store.loadResult("b").draft?.photos)
     }
 
+    @Test fun logoutOnlyRemovesWhatIsAlsoOnTheAccount(): Unit = runBlocking {
+        val local = MemoryStore().apply { values["a"] = draft }
+        val store = SyncedProfileDraftStore(local, MemoryStore())
+        store.forget("a", photosAreOnAccount = false)
+        assertEquals(draft, local.values["a"])
+        local.values["a"] = draft.copy(pendingSync = true)
+        store.forget("a", photosAreOnAccount = true)
+        assertTrue("a" in local.values)
+        local.values["a"] = draft
+        store.forget("a", photosAreOnAccount = true)
+        assertFalse("a" in local.values)
+    }
+
     private class MemoryStore : ProfileDraftStore {
+        override suspend fun forget(userId: String, photosAreOnAccount: Boolean) { values -= userId }
         val values = mutableMapOf<String, ProfileDraft>()
         var failLoad = false
         var failSave = false
