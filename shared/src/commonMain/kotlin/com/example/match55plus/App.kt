@@ -86,6 +86,13 @@ fun App(
     // Sidan som öppnas när en sparad inloggning gäller. Bara skärmbilderna för iPhone ändrar den.
     startScreen: AppScreen = AppScreen.Discover
 ) {
+    // Testläget är en egen kopia av appen, helt skild från Firebase och det riktiga kontot
+    var testMode by remember { mutableStateOf(false) }
+    if (testMode) {
+        TestModeApp(photoPicker = photoPicker, backHandler = backHandler, onExit = { testMode = false })
+        return
+    }
+
     var currentScreen by remember {
         mutableStateOf(AppScreen.Welcome)
     }
@@ -446,7 +453,8 @@ fun App(
                         onEmailLoginClick = {
                             currentScreen =
                                 AppScreen.EmailLogin
-                        }
+                        },
+                        onTestLogin = { testMode = true }
                     )
                 }
 
@@ -759,6 +767,7 @@ private fun StartProblemScreen(noConnection: Boolean, onRetry: () -> Unit, onLog
 fun LoginScreen(
     onRegisterClick: () -> Unit,
     onEmailLoginClick: () -> Unit,
+    onTestLogin: () -> Unit = {},
     socialSignIn: (suspend (SocialProvider) -> AuthUser)? = null,
     onLoginSuccess: (AuthUser) -> Unit = {}
 ) {
@@ -948,6 +957,18 @@ fun LoginScreen(
                 color = RoseGold,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium
+            )
+        }
+
+        // Provar appen utan konto, med påhittade uppgifter
+        if (SHOW_TEST_LOGIN) {
+            Spacer(modifier = Modifier.height(12.dp))
+            LoginButton(
+                text = "Admin, prova utan inloggning",
+                backgroundColor = Raspberry,
+                textColor = Color.White,
+                enabled = !busy,
+                onClick = onTestLogin
             )
         }
 

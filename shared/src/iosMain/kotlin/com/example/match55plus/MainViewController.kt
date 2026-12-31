@@ -8,7 +8,7 @@ import platform.Foundation.NSProcessInfo
 fun MainViewController() = ComposeUIViewController {
     when (val page = screenshotPage()) {
         null -> App()
-        else -> ScreenshotDemo(page)
+        else -> TestModeApp(startScreen = page)
     }
 }
 

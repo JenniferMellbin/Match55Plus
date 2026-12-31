@@ -46,6 +46,11 @@ Android är längst framme. På iPhone visas skärmarna, men inloggningen är in
 - `firebase-tests`: tester av säkerhetsreglerna
 - `tools`: hjälpmedel, till exempel mejl om anmälningar
 
+## Prova appen utan konto
+
+Tryck på **Admin, prova utan inloggning** på första sidan. Då öppnas Min profil i ett testläge.
+Inget hämtas från Firebase, och allt nollställs när du loggar ut.
+
 ## Kör appen
 
 1. Öppna projektet i Android Studio.
