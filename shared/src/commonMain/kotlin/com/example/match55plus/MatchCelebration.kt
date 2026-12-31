@@ -69,6 +69,11 @@ internal fun MatchCelebration(
     onMessage: () -> Unit,
     onContinue: () -> Unit
 ) {
+    if (match.profile.isExample) {
+        ExampleMatch(match.profile, onMessage, onContinue)
+        return
+    }
+
     // Har båda valt Båda visas hjärtan och konfetti samtidigt
     val showLove = match.goal != RelationshipGoal.Friendship
     val showFriendship = match.goal != RelationshipGoal.Love
@@ -253,6 +258,25 @@ internal fun MatchCelebration(
                 )
             }
         }
+    }
+}
+
+// En övning ligger kvar tills användaren väljer nästa steg.
+@Composable
+private fun ExampleMatch(profile: Person, onMessage: () -> Unit, onContinue: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
+            .verticalScroll(rememberScrollState()).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterVertically)
+    ) {
+        Text("Testmatchning", color = RoseGold, fontFamily = FontFamily.Serif,
+            fontSize = 28.sp, lineHeight = 36.sp, textAlign = TextAlign.Center)
+        PersonPhoto(profile, null, Modifier.size(120.dp).clip(CircleShape))
+        Text("${profile.name} är en påhittad profil. Du kan prova chatten utan att någon tar emot dina meddelanden.",
+            color = Cream, fontSize = 18.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
+        GoldButton("Prova chatten", onClick = onMessage)
+        OutlineButton("Fortsätt titta", onClick = onContinue)
     }
 }
 

@@ -93,6 +93,8 @@ private val placesByCounty = mapOf(
             "Ödeshög 58.23 14.65"
 )
 
+internal val counties = placesByCounty.keys.sortedBy { swedishOrder(it) }
+
 // Alla orter i bokstavsordning
 internal val places: List<Place> = placesByCounty.flatMap { (county, text) ->
     text.split(", ").map { entry ->
@@ -113,11 +115,12 @@ internal fun findPlace(city: String, county: String): Place? {
 }
 
 // Orter som passar det man skriver. De som börjar på samma bokstäver kommer först.
-internal fun searchPlaces(text: String): List<Place> {
+internal fun searchPlaces(text: String, county: String? = null): List<Place> {
+    val options = if (county == null) places else places.filter { it.county == county }
     val query = text.trim()
-    if (query.isEmpty()) return places
-    val (starts, rest) = places.partition { it.name.startsWith(query, ignoreCase = true) }
-    return starts + rest.filter { it.name.contains(query, ignoreCase = true) || it.county.startsWith(query, ignoreCase = true) }
+    if (query.isEmpty()) return options
+    val (starts, rest) = options.partition { it.name.startsWith(query, ignoreCase = true) }
+    return starts + rest.filter { it.name.contains(query, ignoreCase = true) || (county == null && it.county.startsWith(query, ignoreCase = true)) }
 }
 
 // Avståndet fågelvägen i kilometer
@@ -127,4 +130,17 @@ internal fun kilometersBetween(a: Place, b: Place): Int {
     val longitude = sin(radians(b.longitude - a.longitude) / 2).pow(2)
     val part = latitude + cos(radians(a.latitude)) * cos(radians(b.latitude)) * longitude
     return (2 * 6371 * asin(sqrt(part))).roundToInt()
+}
+
+// Behåll telefonens ungefärliga läge som utgångspunkt. Ortsnamnet är bara en ledtråd.
+internal fun searchLocation(latitude: Double, longitude: Double): Place {
+    val point = Place("", "", latitude, longitude)
+    val nearest = places.minBy { kilometersBetween(point, it) }
+    val distance = kilometersBetween(point, nearest)
+    val label = when {
+        distance <= 5 -> "Nära ${nearest.name}"
+        distance <= 100 -> "Cirka $distance km från ${nearest.name}"
+        else -> "Utanför appens ortslista"
+    }
+    return point.copy(name = label)
 }

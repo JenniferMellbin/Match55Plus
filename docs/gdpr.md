@@ -9,10 +9,13 @@ Det är ett arbetsdokument och ersätter inte råd från en jurist.
 | --- | --- | --- | --- |
 | Konto och inloggning | e-postadress, inloggningssätt | avtal | tills kontot raderas |
 | Ålderskontroll | födelsedatum | avtal | tills kontot raderas |
+| Privat profilutkast | profiltext, visningsnamn, ort, län, kön, intressen och mål sparas på kontot. Bilder finns lokalt innan profilen skickas in | behöver bedömas före extern beta, se nedan | tills användaren ändrar uppgifterna eller raderar kontot |
+| Plats för avstånd | ungefärlig position i minnet och ett lokalt val för automatisk hämtning | frivilligt val i appen och behörighet i Android | positionen försvinner vid utloggning eller när appen avslutas, inställningen sparas lokalt |
+| Testchattar | exempelprofil, text och tid på medlemmens privata konto | avtal | tills exemplen återställs, samtalet tas bort eller kontot raderas |
 | Profil som visas för andra | namn, ålder, kön, ort, bilder, presentation, intressen, vad man söker | uttryckligt samtycke, artikel 9.2 a | tills samtycket tas tillbaka |
 | Matchning | val, vem man vill träffa, ålder och avstånd i filtret | uttryckligt samtycke | tills samtycket tas tillbaka eller kontot raderas |
 | Meddelanden | texter och tider | avtal | tills någon avslutar matchningen |
-| Anmälningar | vem, om vem, orsak och beskrivning | berättigat intresse: trygghet | högst 12 månader, eller så länge en avstängning gäller |
+| Anmälningar | vem, om vem, orsak och beskrivning | berättigat intresse: trygghet | gallras i omgångar efter ett år när admin öppnar listan, pågående avstängningar undantas |
 | Granskning av nya profiler | profilen och svaret | berättigat intresse: trygghet | så länge profilen finns |
 | Synpunkter om appen | vem och vad man skrev | berättigat intresse: förbättra appen | tills kontot raderas |
 | Avstängda konton | kontonummer och orsak | berättigat intresse: trygghet | så länge avstängningen gäller |
@@ -33,7 +36,7 @@ Inloggningen kan behandlas i USA. Googles villkor för databehandling ska vara g
 | Rätta | Min profil, Om mig |
 | Radera | Inställningar, Radera konto |
 | Så lite som möjligt | Exakt plats och telefonnummer efterfrågas inte. Notiser visar inga namn. |
-| Gallring | Anmälningar äldre än 12 månader tas bort när en administratör öppnar Anmälningar |
+| Gallring | Anmälningar äldre än ett år rensas i omgångar när en administratör öppnar Anmälningar. Pågående avstängningar undantas. |
 | Säkerhet | `firestore.rules` med tester, inga säkerhetskopior, inga meddelanden som filer i telefonen |
 
 ## Om något går fel
@@ -45,8 +48,9 @@ Inloggningen kan behandlas i USA. Googles villkor för databehandling ska vara g
 
 ## Kvar innan appen släpps
 
-- [ ] Fyll i en kontaktadress i `LegalTexts.kt`
+- [x] Fyll i en kontaktadress i `LegalTexts.kt`
 - [ ] Låt en jurist granska texterna och sätt sedan `LEGAL_TEXTS_ARE_DRAFTS` till `false`
+- [ ] Kontrollera att det finns rätt stöd för synk av privata utkast och sökval före samtycke till publicering samt efter återkallat samtycke. Kontrollera även att texter om platstjänster och utlandsöverföringar stämmer med faktisk drift.
 - [ ] Gör en konsekvensbedömning, eftersom appen hanterar uppgifter om sexuell läggning
 - [ ] Bedöm om ett dataskyddsombud behövs
 - [ ] Kontrollera att Googles villkor för databehandling är godkända i Firebase

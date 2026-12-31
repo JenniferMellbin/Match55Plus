@@ -15,7 +15,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Fältet där man väljer var man bor. Länet följer med orten av sig självt.
+// Byt båda uppgifterna tillsammans först när användaren valt en ort.
 @Composable
 internal fun PlaceField(
     city: String,
@@ -23,11 +23,40 @@ internal fun PlaceField(
     enabled: Boolean = true,
     onChange: (city: String, county: String) -> Unit
 ) {
+    val selected = county.takeIf { it in counties } ?: findPlace(city, "")?.county
     var open by remember { mutableStateOf(false) }
-    val current = listOf(city, county).filter { it.isNotBlank() }.distinct().joinToString(", ")
+    var pending by remember { mutableStateOf<String?>(null) }
 
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        PlaceChoice("Län", selected.orEmpty(), enabled) {
+            pending = null
+            open = true
+        }
+        PlaceChoice("Ort", city, enabled && selected != null) {
+            pending = selected
+            open = true
+        }
+    }
+
+    if (open) {
+        key(pending) {
+            PlaceDialog(
+                county = pending,
+                onCounty = { pending = it },
+                onChoose = { place ->
+                    open = false
+                    onChange(place.name, place.county)
+                },
+                onDismiss = { open = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaceChoice(label: String, current: String, enabled: Boolean, onClick: () -> Unit) {
     Surface(
-        onClick = { open = true },
+        onClick = onClick,
         enabled = enabled,
         color = Color.White.copy(alpha = 0.05f),
         shape = RoundedCornerShape(14.dp),
@@ -39,41 +68,45 @@ internal fun PlaceField(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                current.ifEmpty { "Välj din ort" },
+                if (current.isEmpty()) label else "$label · $current",
                 color = if (current.isEmpty()) DustyRose else Cream,
                 fontSize = 18.sp, modifier = Modifier.weight(1f)
             )
-            Text(if (current.isEmpty()) "Välj ›" else "Ändra ›", color = RoseGold, fontSize = 16.sp)
+            Text(
+                when {
+                    !enabled -> ""
+                    current.isEmpty() -> "Välj ›"
+                    else -> "Ändra ›"
+                },
+                color = RoseGold, fontSize = 16.sp
+            )
         }
-    }
-
-    if (open) {
-        PlaceDialog(
-            onChoose = {
-                open = false
-                onChange(it.name, it.county)
-            },
-            onDismiss = { open = false }
-        )
     }
 }
 
-// Listan med orter. Några bokstäver räcker för att hitta rätt.
 @Composable
-private fun PlaceDialog(onChoose: (Place) -> Unit, onDismiss: () -> Unit) {
+private fun PlaceDialog(
+    county: String?,
+    onCounty: (String?) -> Unit,
+    onChoose: (Place) -> Unit,
+    onDismiss: () -> Unit
+) {
     var text by remember { mutableStateOf("") }
-    val found = remember(text) { searchPlaces(text) }
+    val found = remember(text, county) {
+        if (county == null) counties.filter { it.contains(text.trim(), ignoreCase = true) }
+        else searchPlaces(text, county).map { it.name }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Bordeaux,
-        title = { Text("Var bor du?", color = RoseGold, fontFamily = FontFamily.Serif) },
+        title = { Text(if (county == null) "Välj län" else "Välj ort i $county", color = RoseGold, fontFamily = FontFamily.Serif) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it.take(40) },
-                    label = { Text("Skriv din ort") },
+                    label = { Text(if (county == null) "Sök län" else "Sök ort") },
                     textStyle = TextStyle(fontSize = 18.sp),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
@@ -85,16 +118,34 @@ private fun PlaceDialog(onChoose: (Place) -> Unit, onDismiss: () -> Unit) {
                         cursorColor = RoseGold
                     )
                 )
-                Text(
-                    "Finns inte din ort? Välj den närmaste.",
-                    color = DustyRose, fontSize = 15.sp
-                )
+                if (county != null || found.isEmpty()) {
+                    Text(
+                        when {
+                            found.isEmpty() -> "Inga träffar. Prova färre bokstäver."
+                            else -> "Saknas din ort? Välj närmaste ort i länet."
+                        },
+                        color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
+                    )
+                }
                 LazyColumn(Modifier.heightIn(max = 320.dp)) {
-                    items(found, key = { it.name }) { place ->
-                        TextButton(onClick = { onChoose(place) }, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                            Text(place.label, color = Cream, fontSize = 18.sp, modifier = Modifier.fillMaxWidth())
+                    items(found, key = { it }) { name ->
+                        TextButton(
+                            onClick = {
+                                if (county == null) onCounty(name)
+                                else onChoose(places.first { it.county == county && it.name == name })
+                            },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                        ) {
+                            Text(name, color = Cream, fontSize = 18.sp, modifier = Modifier.fillMaxWidth())
                         }
                     }
+                }
+            }
+        },
+        dismissButton = {
+            if (county != null) {
+                TextButton(onClick = { onCounty(null) }) {
+                    Text("Byt län", color = RoseGold, fontSize = 17.sp)
                 }
             }
         },

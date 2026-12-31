@@ -4,7 +4,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.flow.Flow
 
 // Versionen av villkoren som medlemmen godkänner. Byt datum när texterna ändras på ett viktigt sätt.
-const val TERMS_VERSION = "2026-12-31 beta"
+const val TERMS_VERSION = "2026-12-31 beta 2"
 
 // Har en administratör tittat på profilen? Den syns för andra först när den är godkänd.
 enum class ReviewStatus { None, Waiting, Approved, Denied }

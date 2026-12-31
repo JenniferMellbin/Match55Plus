@@ -58,7 +58,9 @@ fun EmailLoginScreen(
     var errorMessage by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf("") }
 
-    LaunchedEffect(password) {
+    var canResend by remember { mutableStateOf(false) }
+    LaunchedEffect(password, email) {
+        canResend = false
         if (loggedInUser == null) {
             errorMessage = ""
             infoMessage = ""
@@ -120,6 +122,7 @@ fun EmailLoginScreen(
             text = "Välkommen tillbaka",
             color = RoseGold,
             fontSize = 30.sp,
+            lineHeight = 39.sp,
             fontFamily = FontFamily.Serif,
             textAlign = TextAlign.Center
         )
@@ -199,6 +202,29 @@ fun EmailLoginScreen(
             )
         }
 
+        if (canResend && authService != null) {
+            TextButton(
+                enabled = !isLoading,
+                onClick = {
+                    isLoading = true
+                    coroutineScope.launch {
+                        try {
+                            resendVerification(authService, email, password)
+                            canResend = false
+                            errorMessage = ""
+                            infoMessage = "Kontrollera din inkorg och skräppost. Logga in när adressen är verifierad."
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            errorMessage = "Kunde inte skicka verifieringsmejlet. Vänta en stund och försök igen."
+                        } finally {
+                            isLoading = false
+                        }
+                    }
+                }
+            ) { Text("Skicka nytt verifieringsmejl", color = RoseGold, fontSize = 16.sp, lineHeight = 23.sp) }
+        }
+
         // Visar information
         if (infoMessage.isNotEmpty()) {
 
@@ -267,6 +293,7 @@ fun EmailLoginScreen(
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (_: EmailNotVerifiedException) {
+                                canResend = true
                                 errorMessage = "Din e-postadress är inte verifierad ännu. " +
                                     "Klicka på länken i mejlet och tryck sedan på Logga in igen."
                             } catch (_: Exception) {
@@ -361,7 +388,7 @@ fun EmailLoginScreen(
 
         AlertDialog(
             onDismissRequest = {
-                showResetDialog = false
+                if (!isLoading) showResetDialog = false
             },
             containerColor = Bordeaux,
             title = {
@@ -374,7 +401,7 @@ fun EmailLoginScreen(
             },
             text = {
 
-                Column {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
 
                     Text(
                         text = "Ange e-postadressen som är kopplad till ditt konto.",
@@ -392,7 +419,8 @@ fun EmailLoginScreen(
                             resetError = ""
                         },
                         label = "E-postadress",
-                        keyboardType = KeyboardType.Email
+                        keyboardType = KeyboardType.Email,
+                        enabled = !isLoading
                     )
 
                     if (resetError.isNotEmpty()) {
@@ -410,28 +438,31 @@ fun EmailLoginScreen(
             confirmButton = {
 
                 TextButton(
+                    enabled = !isLoading,
                     onClick = {
-
-                        if (
-                            !Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""")
-                                .matches(resetEmail.trim())
-                        ) {
-
-                            resetError =
-                                "Ange en giltig e-postadress."
-
-                        } else {
-
-                            showResetDialog = false
-                            errorMessage = ""
-
-                            infoMessage =
-                                "Återställning av lösenord är ännu inte aktiverad."
+                        if (isLoading) return@TextButton
+                        resetError = ""
+                        isLoading = true
+                        coroutineScope.launch {
+                            try {
+                                requestResetLink(authService, resetEmail)
+                                showResetDialog = false
+                                errorMessage = ""
+                                infoMessage = "Om adressen hör till ett konto får du en länk för att byta lösenord. Kontrollera även skräpposten."
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: InvalidResetAddress) {
+                                resetError = "Ange en giltig e-postadress."
+                            } catch (_: Exception) {
+                                resetError = "Kunde inte skicka länken. Kontrollera anslutningen och försök igen om en stund."
+                            } finally {
+                                isLoading = false
+                            }
                         }
                     }
                 ) {
                     Text(
-                        text = "Skicka länk",
+                        text = if (isLoading) "Skickar…" else "Skicka länk",
                         color = RoseGold,
                         fontWeight = FontWeight.Bold
                     )
@@ -440,6 +471,7 @@ fun EmailLoginScreen(
             dismissButton = {
 
                 TextButton(
+                    enabled = !isLoading,
                     onClick = {
                         showResetDialog = false
                     }
@@ -473,5 +505,23 @@ internal suspend fun loginWithVerifiedEmail(
         return user
     } finally {
         if (!verified) authService.logout()
+    }
+}
+
+internal class InvalidResetAddress : Exception()
+
+internal suspend fun requestResetLink(auth: AuthService?, address: String) {
+    val email = address.trim()
+    if (!Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""").matches(email)) throw InvalidResetAddress()
+    checkNotNull(auth).resetPassword(email).getOrThrow()
+}
+
+// En ny länk får bara skickas efter inloggning på det egna, ännu overifierade kontot.
+internal suspend fun resendVerification(auth: AuthService, email: String, password: String) {
+    try {
+        val user = auth.login(email.trim(), password).getOrThrow()
+        if (!user.emailVerified) auth.sendEmailVerification().getOrThrow()
+    } finally {
+        auth.logout()
     }
 }

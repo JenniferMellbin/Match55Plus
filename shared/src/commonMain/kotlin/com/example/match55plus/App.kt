@@ -126,6 +126,7 @@ fun App(
         mutableStateOf(activityStore == null && memberChatStore == null)
     }
     // Vem användaren söker. Ändras i Min profil eller i filtret.
+    val searchLocation = remember(signedInUser?.uid) { mutableStateOf<Place?>(null) }
     var search by remember(signedInUser?.uid) { mutableStateOf(SearchPreferences()) }
 
     // Den öppna sidan under Min profil
@@ -245,7 +246,7 @@ fun App(
                 scope = scope,
                 peopleLeft = {
                     memberStore.people.count {
-                        !discoveryStore.hasChosen(it) && !safetyStore.isBlocked(it) && search.matches(it, ownProfile.home)
+                        !discoveryStore.hasChosen(it) && !safetyStore.isBlocked(it) && search.matches(it, searchLocation.value ?: ownProfile.home)
                     }
                 }
             )
@@ -338,12 +339,25 @@ fun App(
         }
     }
 
+    // En hämtning vid ny eller återställd inloggning, oberoende av vilken flik som visas.
+    val loginLocation = LocalLoginLocation.current
+    val verifiedUser = signedInUser?.takeIf { it.emailVerified }?.uid
+    val locationSetting = if (verifiedUser != null && loginLocation != null) {
+        key(verifiedUser) {
+            loginLocation(verifiedUser) { point ->
+                searchLocation.value = point?.let { searchLocation(it.first, it.second) }
+            }
+        }
+    } else null
+
     // Delar autentiseringen med appens skärmar
     CompositionLocalProvider(
         LocalAuthService provides authService,
         LocalBirthDateStore provides birthDateStore,
         LocalMemberPhotos provides memberPhotos,
         LocalShowLegalText provides { legalText = it },
+        LocalSearchLocation provides searchLocation,
+        LocalLocationSetting provides locationSetting,
         LocalAppFeatures provides features
     ) {
 
@@ -889,7 +903,9 @@ fun LoginScreen(
             text = "Välkommen",
             color = RoseGold,
             fontSize = 30.sp,
-            fontFamily = FontFamily.Serif
+            lineHeight = 39.sp,
+            fontFamily = FontFamily.Serif,
+            textAlign = TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(8.dp))

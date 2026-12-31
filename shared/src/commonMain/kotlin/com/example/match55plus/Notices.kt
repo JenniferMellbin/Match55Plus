@@ -29,27 +29,47 @@ typealias Notices = @Composable () -> NoticeSwitch
 @Composable
 internal fun NoticeRow(notices: Notices) {
     val switch = notices()
+    SettingsSwitch(
+        "Notiser",
+        if (switch.denied) "Telefonen tillåter inte notiser från appen. Ändra det i telefonens inställningar."
+        else "Säger till om nya matchningar och meddelanden, utan namn. Det kan dröja ungefär en kvart.",
+        switch.enabled, switch.onChange
+    )
+}
+
+@Composable
+internal fun LoginLocationRow() {
+    val setting = LocalLocationSetting.current ?: return
+    val current = LocalSearchLocation.current.value
+    val status = when {
+        setting.loading -> "Hämtar din plats…"
+        current != null && setting.enabled -> current.name
+        else -> setting.message
+    }
+    SettingsSwitch(
+        "Plats vid inloggning",
+        "Hämta min ungefärliga plats när jag loggar in eller öppnar appen på nytt. " +
+            "Avståndet till andras orter visas bara för mig." + (status?.let { "\n$it" } ?: ""),
+        setting.enabled, setting.change
+    )
+}
+
+@Composable
+private fun SettingsSwitch(title: String, description: String, enabled: Boolean, change: (Boolean) -> Unit) {
     Surface(color = Bordeaux, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Row(
             Modifier.clip(RoundedCornerShape(18.dp))
-                .toggleable(switch.enabled, role = Role.Switch, onValueChange = switch.onChange)
+                .toggleable(enabled, role = Role.Switch, onValueChange = change)
                 .heightIn(min = 76.dp).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("Notiser", color = Cream, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (switch.denied) {
-                        "Telefonen tillåter inte notiser från appen. Ändra det i telefonens inställningar."
-                    } else {
-                        "Säger till om nya matchningar och meddelanden, utan namn. Det kan dröja ungefär en kvart."
-                    },
-                    color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
-                )
+                Text(title, color = Cream, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp)
             }
             Switch(
-                checked = switch.enabled,
+                checked = enabled,
                 onCheckedChange = null,
                 colors = SwitchDefaults.colors(
                     checkedThumbColor = Burgundy, checkedTrackColor = RoseGold,

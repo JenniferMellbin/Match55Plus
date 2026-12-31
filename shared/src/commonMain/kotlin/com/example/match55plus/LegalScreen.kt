@@ -7,7 +7,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -41,7 +43,10 @@ internal fun LegalScreen(text: LegalText, onBack: () -> Unit) {
 @Composable
 internal fun LegalLinks() {
     val showLegalText = LocalShowLegalText.current
-    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
+    ) {
         LegalLink("Användarvillkor") { showLegalText(LegalText.Terms) }
         LegalLink("Integritetspolicy") { showLegalText(LegalText.Privacy) }
     }
@@ -55,6 +60,7 @@ internal fun LegalLink(label: String, onClick: () -> Unit) {
         contentPadding = PaddingValues(0.dp),
         modifier = Modifier.heightIn(min = 48.dp)
     ) {
-        Text(label, color = RoseGold, fontSize = 16.sp, textDecoration = TextDecoration.Underline)
+        Text(label, color = RoseGold, fontSize = 16.sp, lineHeight = 23.sp,
+            textAlign = TextAlign.Center, textDecoration = TextDecoration.Underline)
     }
 }

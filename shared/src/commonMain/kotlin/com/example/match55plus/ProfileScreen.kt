@@ -213,6 +213,7 @@ internal fun ProfileScreen(
                         )
                     }
                     if (notices != null) NoticeRow(notices)
+                    LoginLocationRow()
                     BlockedPeopleRow(blocked, onUnblock)
                     ProfileRow("Hjälp att komma igång", "Gå igenom din profil steg för steg", onClick = onShowGuide)
                     ProfileRow("Trygghet", "Råd när du träffar nya människor") { showLegalText(LegalText.Safety) }

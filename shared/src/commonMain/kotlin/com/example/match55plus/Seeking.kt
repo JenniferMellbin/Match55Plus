@@ -19,6 +19,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
+// Telefonens position hålls separat från sökvalen som sparas på kontot.
+internal val LocalSearchLocation = compositionLocalOf<MutableState<Place?>> { error("Saknar söksession") }
+typealias LocationPicker = @Composable (onLocation: (Double, Double) -> Unit) -> Unit
+val LocalLocationPicker = staticCompositionLocalOf<LocationPicker?> { null }
+
 // Högsta åldern som går att välja i sökningen
 const val MAXIMUM_SEARCH_AGE = 100
 
@@ -140,7 +145,8 @@ internal fun <T> ChoiceRow(
 internal fun SearchFields(
     search: SearchPreferences,
     onChange: (SearchPreferences) -> Unit,
-    home: Place?
+    home: Place?,
+    location: MutableState<Place?> = LocalSearchLocation.current
 ) {
 
     // Reglaget rör sig fritt och åldern sparas först när man släpper det
@@ -192,14 +198,40 @@ internal fun SearchFields(
         )
         Text("Hur långt bort får andra bo?", color = RoseGold, fontSize = 18.sp)
         DistanceSlider(search.maxDistance) { currentOnChange(currentSearch.copy(maxDistance = it)) }
-        if (home != null) {
-            Text("Räknat från ${home.name}", color = DustyRose, fontSize = 16.sp)
-        } else {
+        val current = location.value
+        val picker = LocalLocationPicker.current
+        Text(
+            when {
+                current != null -> "Din ungefärliga plats · ${current.name}"
+                home != null -> "Sök från ${home.name}"
+                else -> "Välj en ort under Om mig för att söka på avstånd."
+            },
+            color = Cream, fontSize = 17.sp, lineHeight = 23.sp
+        )
+        if (picker != null) {
             Text(
-                "Välj var du bor under Om mig, så kan vi räkna ut avståndet.",
-                color = Color(0xFFFFAAAA), fontSize = 16.sp, lineHeight = 23.sp
+                "Hämta din ungefärliga plats en gång. Den används bara här i appen och visas inte för andra.",
+                color = DustyRose, fontSize = 16.sp, lineHeight = 22.sp
             )
+            picker { latitude, longitude -> location.value = searchLocation(latitude, longitude) }
+            if (LocalLocationSetting.current != null) {
+                Text("Automatisk plats vid inloggning finns under Min profil → Inställningar.",
+                    color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp)
+            }
         }
+        if (current != null) {
+            OutlineButton(if (home == null) "Sluta använda min plats" else "Sök från ${home.name} igen") {
+                location.value = null
+            }
+        }
+        Text(
+            when {
+                search.maxDistance == 0 -> "Hela Sverige är valt. Dra reglaget åt vänster för att begränsa avståndet."
+                current == null && home == null -> "Hela Sverige visas tills du valt en utgångspunkt."
+                else -> "Avståndet räknas fågelvägen till den andras ort."
+            },
+            color = DustyRose, fontSize = 16.sp, lineHeight = 22.sp
+        )
     }
 }
 

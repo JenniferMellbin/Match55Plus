@@ -201,7 +201,9 @@ fun RegistrationScreen(
             text = "Skapa ditt konto",
             color = RoseGold,
             fontSize = 30.sp,
-            fontFamily = FontFamily.Serif
+            lineHeight = 39.sp,
+            fontFamily = FontFamily.Serif,
+            textAlign = TextAlign.Center
         )
 
         Spacer(modifier = Modifier.height(8.dp))

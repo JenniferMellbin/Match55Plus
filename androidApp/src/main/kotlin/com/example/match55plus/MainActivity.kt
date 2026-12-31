@@ -6,7 +6,6 @@ import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,7 +65,7 @@ class MainActivity : ComponentActivity() {
 
         // Provversionen har inga konton och startar aldrig Firebase-tjänsterna
         if (BuildConfig.DEMO_ONLY) {
-            setContent {
+            setMatchContent {
                 DemoApp(
                     photoPicker = { onBusy, onPicked -> rememberAndroidPhotoPicker(onBusy, onPicked) },
                     fileSaver = { onResult -> rememberAndroidFileSaver(onResult) },
@@ -92,7 +91,7 @@ class MainActivity : ComponentActivity() {
         val birthDateStore = FirebaseBirthDateStore()
         val memberChatStore = FirebaseMemberChatStore()
 
-        setContent {
+        setMatchContent {
 
             // Kopplar Firebase till appens gemensamma skärmar
             App(

@@ -91,7 +91,7 @@ internal fun ChatScreen(
                         color = Cream, fontSize = 20.sp, fontFamily = FontFamily.Serif,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
-                    Text("Visa profil ›", color = RoseGold, fontSize = 15.sp)
+                    Text(if (profile.isExample) "Exempelprofil ›" else "Visa profil ›", color = RoseGold, fontSize = 15.sp, lineHeight = 21.sp)
                 }
             }
         }

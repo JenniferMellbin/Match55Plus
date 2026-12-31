@@ -19,7 +19,7 @@ import kotlinx.coroutines.launch
 // Stegen för en ny medlem
 internal enum class GuideStep(val title: String, val text: String) {
     You("Välkommen! Vem är du?", "Börja med ditt namn och gärna en bild. Ett förnamn räcker."),
-    Place("Var bor du?", "Då kan du hitta människor i närheten. Vi frågar bara efter orten."),
+    Place("Var bor du?", "Välj först län och sedan ort för att hitta människor i närheten."),
     About("Berätta lite om dig", "Några rader gör det lättare för andra att börja ett samtal."),
     Search("Vem vill du träffa?", "Du kan ändra det här när du vill."),
     Visible("Ska andra se dig?", "Du bestämmer själv. Tills du säger ja syns du inte för någon.");
@@ -131,6 +131,7 @@ internal fun OnboardingScreen(
                     PlaceField(draft.city, draft.county, !busy) { city, county ->
                         update(draft.copy(city = city, county = county))
                     }
+                    LoginLocationRow()
                 }
                 GuideStep.About -> {
                     ProfileField("Presentation (valfritt)", draft.introduction, 500, !busy, multiline = true) {

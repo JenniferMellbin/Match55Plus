@@ -30,6 +30,19 @@ class PlacesTest {
     }
 
     @Test
+    fun countyPickerOnlyShowsTownsInThatCounty() {
+        assertEquals(21, counties.size)
+        assertEquals("Östergötland", counties.last())
+        counties.forEach { county ->
+            val towns = searchPlaces("", county)
+            assertTrue(towns.isNotEmpty())
+            assertTrue(towns.all { it.county == county })
+        }
+        assertEquals("Trelleborg", searchPlaces("trell", "Skåne").single().name)
+        assertTrue(searchPlaces("trell", "Halland").isEmpty())
+    }
+
+    @Test
     fun distanceIsCountedFromHome() {
         val malmo = assertNotNull(findPlace("Malmö", ""))
         assertTrue(kilometersBetween(malmo, assertNotNull(findPlace("Lund", ""))) in 14..20)
@@ -49,6 +62,26 @@ class PlacesTest {
 
         // Utan egen ort går det inte att räkna, så då visas alla
         assertTrue(SearchPreferences(maxDistance = 20).matches(person, null))
+    }
+
+    @Test
+    fun locationUsesPhoneCoordinatesWithoutMovingTheHomeTown() {
+        val point = searchLocation(55.381, 13.161)
+        assertEquals("Nära Trelleborg", point.name)
+        assertEquals(55.381, point.latitude)
+        val nearby = person.copy(city = "Trelleborg")
+        val filter = SearchPreferences(maxDistance = 10)
+        assertTrue(filter.matches(nearby, point))
+        assertFalse(filter.matches(nearby, gothenburg))
+        assertFalse(filter.matches(person, point))
+        assertTrue(filter.copy(maxDistance = 60).matches(person, point))
+    }
+
+    @Test
+    fun outsideSwedenIsNotLabelledAsASwedishTown() {
+        val point = searchLocation(37.42, -122.08)
+        assertEquals("Utanför appens ortslista", point.name)
+        assertFalse(SearchPreferences(maxDistance = 500).matches(person, point))
     }
 
     @Test

@@ -135,7 +135,9 @@ internal fun DiscoverScreen(
 
     // Alla som du inte har valt än, och de av dem som passar in på det du söker
     val remaining = people.filter { !store.hasChosen(it) && !safety.isBlocked(it) }
-    val filteredProfiles = remaining.filter { search.matches(it, home) }
+    val location = LocalSearchLocation.current
+    val origin = location.value ?: home
+    val filteredProfiles = remaining.filter { search.matches(it, origin) }
 
     // Den första i listan visas. När du väljer försvinner den och nästa kommer fram.
     val profile = filteredProfiles.firstOrNull()
@@ -200,6 +202,19 @@ internal fun DiscoverScreen(
                 contentPadding = PaddingValues(0.dp)) {
                 Text("Filter", color = Cream, fontSize = 16.sp)
             }
+        }
+
+        val autoLocation = LocalLocationSetting.current
+        val locationInfo = when {
+            location.value != null -> "Söker från din plats · ${location.value?.name}"
+            autoLocation?.loading == true -> "Hämtar din plats…"
+            autoLocation?.message != null -> if (home != null) "Plats saknas · Söker från ${home.name}"
+                else "Plats saknas · Hela Sverige visas"
+            else -> null
+        }
+        if (locationInfo != null) {
+            Text(locationInfo, color = Cream, fontSize = 15.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().clickable { showFilters = true })
         }
 
         // Den som inte visar sin egen profil kan inte heller se andra medlemmar
@@ -379,7 +394,13 @@ internal fun DiscoverScreen(
                 Text(profile.nameAndAge, color = Cream, fontFamily = FontFamily.Serif,
                     fontWeight = FontWeight.Bold, fontSize = 29.sp, textAlign = TextAlign.Center)
                 if (profile.place.isNotEmpty()) {
-                    Text(profile.place, color = Cream, fontSize = 20.sp)
+                    val destination = findPlace(profile.city, profile.county)
+                    val distance = if (origin != null && destination != null &&
+                        (search.maxDistance > 0 || location.value != null)) {
+                        val km = kilometersBetween(origin, destination)
+                        if (km < 5) " · inom 5 km" else " · ca $km km"
+                    } else ""
+                    Text(profile.place + distance, color = Cream, fontSize = 19.sp, textAlign = TextAlign.Center)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HorizontalDivider(Modifier.width(60.dp), color = RoseGold)
@@ -474,6 +495,7 @@ internal fun DiscoverScreen(
 
         // Ändringarna gäller först när man trycker på Visa profiler
         var draftSearch by remember { mutableStateOf(search) }
+        val draftLocation = remember(location.value) { mutableStateOf(location.value) }
 
         AlertDialog(
             onDismissRequest = { showFilters = false },
@@ -497,11 +519,12 @@ internal fun DiscoverScreen(
                 ) {
 
                     // Samma val som under Vem jag söker i Min profil
-                    SearchFields(draftSearch, onChange = { draftSearch = it }, home)
+                    SearchFields(draftSearch, { draftSearch = it }, home, draftLocation)
 
                     TextButton(
                         onClick = {
                             draftSearch = SearchPreferences()
+                            draftLocation.value = null
                         }
                     ) {
                         Text(
@@ -514,6 +537,7 @@ internal fun DiscoverScreen(
             confirmButton = {
                 Button(
                     onClick = {
+                        location.value = draftLocation.value
                         onSearchChange(draftSearch)
                         showFilters = false
                     },

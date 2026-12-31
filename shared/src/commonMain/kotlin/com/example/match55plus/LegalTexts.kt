@@ -3,9 +3,9 @@ package com.example.match55plus
 // Ändra till false när texterna är granskade och färdiga
 internal const val LEGAL_TEXTS_ARE_DRAFTS = true
 
-// Fyll i dessa två innan appen släpps. De används i alla texter nedanför.
+// Offentliga kontaktuppgifter som används i appen.
 private const val OWNER = "Jennifer Mellbin"
-internal const val CONTACT_EMAIL = "[e-postadress]"
+internal const val CONTACT_EMAIL = "mellbin_@hotmail.com"
 
 // Villkoren, integritetspolicyn och trygghetssidan. Varje del har en rubrik och en text.
 // Höj TERMS_VERSION i MemberService.kt när något viktigt ändras.
@@ -17,6 +17,9 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
             "Om Match55plus" to
                     "Match55plus är en mötesplats för dig som har fyllt 55 år och söker kärlek, vänskap eller " +
                     "gemenskap. Appen drivs av $OWNER.",
+            "Exempelprofiler" to
+                    "Profiler märkta med Exempel är påhittade. Du kan få en testmatchning och prova chatten. " +
+                    "Ingen annan medlem får dina meddelanden i en sådan chatt.",
             "Vem som får vara med" to
                     "Du måste ha fyllt 55 år. Du får ha ett konto, det ska vara ditt eget och uppgifterna ska " +
                     "stämma. Använd bara bilder på dig själv.",
@@ -57,14 +60,32 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Sökning: vem du vill träffa, ålder och avstånd.\n" +
                     "Användning: dina val i Upptäck, matchningar, meddelanden, blockeringar och anmälningar.\n" +
                     "Samtycke: när du sa ja och till vilken version av villkoren.",
+            "Utkast och sökval" to
+                    "När du sparar uppgifter i Om mig eller ändrar dina sökval kan de sparas på ditt konto redan " +
+                    "innan du visar profilen. Bilder i utkastet finns på telefonen. När du skickar in profilen " +
+                    "kan en administratör granska texten och bilderna.",
+            "Synpunkter och testchattar" to
+                    "För att förbättra appen sparar vi dina synpunkter, ditt användar-ID och tidpunkten tills du " +
+                    "raderar kontot. Administratörer kan läsa synpunkterna. Vi stödjer detta på vårt berättigade " +
+                    "intresse av att få veta vad som fungerar och rätta fel. Undvik att skriva känsliga uppgifter. " +
+                    "Testchattar med exempelprofiler sparas privat på ditt konto tills du återställer exemplen eller " +
+                    "raderar kontot. Meddelandena skickas inte till någon annan medlem.",
+            "Frivillig platstjänst" to
+                    "Om du väljer att hämta din plats använder appen telefonens ungefärliga position för att " +
+                    "räkna avstånd till andra medlemmars orter. Positionen används lokalt i minnet, sparas inte på " +
+                    "kontot och visas inte för andra. Slår du på Plats vid inloggning hämtas platsen när du loggar in " +
+                    "eller när appen återställer din inloggning. Bara valet på eller av sparas på telefonen. " +
+                    "Du kan stänga av det under Min profil, Inställningar.",
             "Varför och med vilket stöd" to
                     "Kontot, matchningarna och meddelandena behövs för att appen ska fungera (avtal). Din profil " +
                     "visas för andra bara om du har sagt ja (samtycke). Anmälningar och avstängningar behövs för " +
                     "medlemmarnas trygghet (berättigat intresse).",
             "Känsliga uppgifter" to
                     "Vem du är och vem du vill träffa kan visa din sexuella läggning. Därför använder vi de " +
-                    "uppgifterna bara om du uttryckligen har sagt ja. Du kan ta tillbaka ditt ja när du vill " +
-                    "under Min profil, Synlig för andra.",
+                    "uppgifterna för att visa din profil och matcha dig med andra medlemmar efter ditt uttryckliga " +
+                    "samtycke. Under Min profil, Synlig för andra kan du ta tillbaka ditt ja. Då tar vi bort den " +
+                    "publicerade profilen, matchningarna och samtalen med medlemmar. Kontot, ditt privata " +
+                    "profilutkast och dina sökval finns kvar.",
             "Vem som ser vad" to
                     "Andra medlemmar ser din profil när den är synlig. En administratör " +
                     "tittar på nya profiler innan de visas. Bara du och din matchning ser era " +
@@ -78,9 +99,11 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Authentication, som kan behandla uppgifter i USA. Loggar du in med Google, Facebook eller " +
                     "Apple gäller även deras villkor. Vi säljer inte dina uppgifter.",
             "Hur länge vi sparar" to
-                    "Tills du raderar kontot. Då tas profil, bilder, val, matchningar, meddelanden och födelsedatum " +
-                    "bort direkt. Avslutar du en matchning raderas samtalet för er båda. En anmälan sparas i högst " +
-                    "12 månader, eller så länge någon är avstängd på grund av den.",
+                    "Vi sparar dina kontouppgifter tills du raderar kontot. Då tar vi bort profil, bilder, val, " +
+                    "matchningar, meddelanden och födelsedatum. Avslutar du en matchning raderas samtalet för er båda. " +
+                    "Vi sparar granskningsbeslutet så länge profilen finns. När en administratör öppnar listan över " +
+                    "anmälningar rensas anmälningar äldre än ett år i omgångar. Anmälningar som ligger till grund " +
+                    "för en pågående avstängning sparas så länge avstängningen gäller.",
             "Automatiska beslut" to
                     "Appen väljer vilka profiler du ser efter det du själv har valt, till exempel ålder och avstånd. " +
                     "Varningen för bedrägeri letar efter vissa ord direkt i din telefon och skickar inget vidare. " +
@@ -90,8 +113,9 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "kvar i appen om det inte hann skickas eller om bilderna inte finns på kontot. Slår du på notiser " +
                     "minns telefonen när den senast tittade efter nytt.",
             "Dina rättigheter" to
-                    "Under Min profil, Inställningar, Mina uppgifter kan du hämta en kopia av allt vi har sparat, rätta " +
-                    "det, ta tillbaka ditt samtycke eller radera kontot. Du kan också be oss att begränsa hur vi " +
+                    "Under Min profil, Inställningar, Mina uppgifter kan du hämta en kopia av dina uppgifter eller " +
+                    "radera kontot. Du kan rätta din profil under Om mig och ta tillbaka samtycket under Synlig för " +
+                    "andra. Du kan också be oss att rätta eller radera uppgifter, begränsa hur vi " +
                     "använder uppgifterna eller invända mot det. Skriv till $CONTACT_EMAIL, så svarar vi inom en " +
                     "månad. Är du inte nöjd kan du klaga hos Integritetsskyddsmyndigheten, imy.se."
         )

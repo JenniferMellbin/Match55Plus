@@ -84,7 +84,7 @@ internal fun PageHeader(title: String, onBack: () -> Unit, backLabel: String = "
         ) {
             Text("‹ $backLabel", color = RoseGold, fontSize = 17.sp)
         }
-        Text(title, color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
+        Text(title, color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 39.sp)
     }
 }
 
