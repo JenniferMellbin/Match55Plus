@@ -270,8 +270,18 @@ service cloud.firestore {
       let changed = after.diff(before).affectedKeys();
       return changed.hasOnly([me()]) && (!changed.hasAny([me()]) || after[me()] == request.time);
     }
-    function isSending() {
-      return changedKeys().hasOnly(['lastAt', 'lastFrom', 'lastText', 'readAt'])
+    // One new message and one preview per write. A read receipt is not a reply.
+    function isSending(matchId) {
+      let data = request.resource.data;
+      let id = data.lastMessageId;
+      let message = /databases/$(database)/documents/matches/$(matchId)/messages/$(id);
+      return changedKeys().hasOnly(['lastAt', 'lastFrom', 'lastText', 'readAt', 'lastMessageId', 'consecutive'])
+        && id is string && id.matches('[A-Za-z0-9]{20}')
+        && data.consecutive is int && data.consecutive >= 1 && data.consecutive <= 10
+        && (resource.data.lastFrom != me() ? data.consecutive == 1
+            : (!('consecutive' in resource.data) || data.consecutive == resource.data.consecutive + 1))
+        && !exists(message) && getAfter(message).data.from == me()
+        && getAfter(message).data.sentAt == request.time
         && request.resource.data.lastFrom == me()
         && request.resource.data.lastAt == request.time
         && request.resource.data.lastText is string
@@ -292,7 +302,7 @@ service cloud.firestore {
       allow get, list: if signedIn() && me() in resource.data.members;
       allow create: if isMember() && validNewMatch(matchId);
       allow update: if signedIn() && me() in resource.data.members && resource.data.closedBy == null
-        && (isClosing() || (isMember() && (isReading() || (isSending() && canWriteTo(resource.data.members)))));
+        && (isClosing() || (isMember() && (isReading() || (isSending(matchId) && canWriteTo(resource.data.members)))));
       // Closing hides the match for both. After that the messages and the match are removed.
       allow delete: if signedIn() && me() in resource.data.members && resource.data.closedBy == me();
 
@@ -302,14 +312,46 @@ service cloud.firestore {
         }
         allow get, list: if signedIn() && me() in chat().members
           && (chat().closedBy == null || chat().closedBy == me());
+        function pairedWithPreview() {
+          let after = getAfter(/databases/$(database)/documents/matches/$(matchId)).data;
+          return after.lastMessageId == messageId && after.lastAt == request.time
+            && after.lastFrom == me() && after.closedBy == null
+            && chat().get('lastMessageId', '') != messageId;
+        }
         allow create: if isMember() && me() in chat().members && chat().closedBy == null
-          && canWriteTo(chat().members)
+          && canWriteTo(chat().members) && pairedWithPreview()
           && request.resource.data.keys().hasAll(['from', 'text', 'sentAt'])
-          && request.resource.data.keys().hasOnly(['from', 'text', 'sentAt'])
+          && request.resource.data.keys().hasOnly(['from', 'text', 'sentAt', 'seconds'])
           && request.resource.data.from == me()
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
-          && request.resource.data.sentAt == request.time;
+          && request.resource.data.sentAt == request.time
+          // A voice message has a length, and its sound is saved at the same time.
+          && (!('seconds' in request.resource.data)
+            || (request.resource.data.seconds is int
+              && request.resource.data.seconds >= 1 && request.resource.data.seconds <= 60
+              && existsAfter(/databases/$(database)/documents/matches/$(matchId)/audio/$(messageId))));
+        allow delete: if signedIn() && me() in chat().members && chat().closedBy == me();
+      }
+
+      // The sound of a voice message. It is separate, so that a chat opens without loading all of them.
+      match /audio/{messageId} {
+        function chat() {
+          return get(/databases/$(database)/documents/matches/$(matchId)).data;
+        }
+        function message() {
+          return getAfter(/databases/$(database)/documents/matches/$(matchId)/messages/$(messageId)).data;
+        }
+        allow get: if signedIn() && me() in chat().members
+          && (chat().closedBy == null || chat().closedBy == me());
+        // Only together with a new message from the same person, which has the rest of the checks.
+        allow create: if isMember() && me() in chat().members && chat().closedBy == null
+          && !exists(/databases/$(database)/documents/matches/$(matchId)/messages/$(messageId))
+          && message().from == me() && 'seconds' in message()
+          && request.resource.data.keys().hasAll(['sound'])
+          && request.resource.data.keys().hasOnly(['sound'])
+          && request.resource.data.sound is bytes
+          && request.resource.data.sound.size() > 0 && request.resource.data.sound.size() <= 240000;
         allow delete: if signedIn() && me() in chat().members && chat().closedBy == me();
       }
     }

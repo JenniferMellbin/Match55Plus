@@ -26,11 +26,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Startsidan och sidorna under Min profil
-enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, MyData, Feedback, Review, FeedbackList, Reports, DeleteAccount }
+enum class ProfilePage { Home, About, Search, Visibility, Preview, Settings, MyData, Feedback, Admin, Review, Suspensions, FeedbackList, Reports, DeleteAccount }
+
+private val adminPages = setOf(ProfilePage.Review, ProfilePage.Reports, ProfilePage.Suspensions, ProfilePage.FeedbackList)
 
 // Sidorna som öppnas från Inställningar
 private val settingsPages = setOf(
-    ProfilePage.MyData, ProfilePage.Feedback, ProfilePage.Review, ProfilePage.FeedbackList, ProfilePage.Reports,
+    ProfilePage.MyData, ProfilePage.Feedback, ProfilePage.Admin,
     ProfilePage.DeleteAccount
 )
 
@@ -114,6 +116,7 @@ internal fun ProfileScreen(
         when {
             isSaving || photoBusy -> Unit
             page == ProfilePage.About && draft != savedDraft -> confirmLeave = true
+            page in adminPages -> onPageChange(ProfilePage.Admin)
             page in settingsPages -> onPageChange(ProfilePage.Settings)
             else -> onPageChange(ProfilePage.Home)
         }
@@ -199,18 +202,9 @@ internal fun ProfileScreen(
                 ProfilePage.Settings -> {
                     PageHeader("Inställningar", onBack = { goBack() })
                     if (admin != null && members.status.admin) {
-                        ProfileRow(
-                            "Nya profiler", "Godkänn dem innan andra ser dem",
-                            onClick = { onPageChange(ProfilePage.Review) }
-                        )
-                        ProfileRow(
-                            "Anmälningar", "Läs anmälningar och stäng av konton",
-                            onClick = { onPageChange(ProfilePage.Reports) }
-                        )
-                        ProfileRow(
-                            "Synpunkter", "Läs vad andra tycker om appen",
-                            onClick = { onPageChange(ProfilePage.FeedbackList) }
-                        )
+                        ProfileRow("Adminpanel", "Statistik, nya profiler och anmälningar") {
+                            onPageChange(ProfilePage.Admin)
+                        }
                     }
                     if (notices != null) NoticeRow(notices)
                     LoginLocationRow()
@@ -245,19 +239,29 @@ internal fun ProfileScreen(
                     FeedbackContent(onSend = { members.sendFeedback(it) })
                 }
 
+                ProfilePage.Admin -> {
+                    PageHeader("Adminpanel", onBack = { goBack() }, backLabel = "Inställningar")
+                    if (admin != null && members.status.admin) AdminPanel(admin, onPageChange)
+                }
+
+                ProfilePage.Suspensions -> {
+                    PageHeader("Avstängningar", onBack = { goBack() }, backLabel = "Adminpanel")
+                    if (admin != null && members.status.admin) ReportsContent(admin, loadMember, suspensions = true)
+                }
+
                 ProfilePage.Review -> {
-                    PageHeader("Nya profiler", onBack = { goBack() }, backLabel = "Inställningar")
-                    if (admin != null) ReviewContent(admin)
+                    PageHeader("Nya profiler", onBack = { goBack() }, backLabel = "Adminpanel")
+                    if (admin != null && members.status.admin) ReviewContent(admin)
                 }
 
                 ProfilePage.FeedbackList -> {
-                    PageHeader("Synpunkter", onBack = { goBack() }, backLabel = "Inställningar")
-                    if (admin != null) FeedbackList(admin)
+                    PageHeader("Synpunkter", onBack = { goBack() }, backLabel = "Adminpanel")
+                    if (admin != null && members.status.admin) FeedbackList(admin)
                 }
 
                 ProfilePage.Reports -> {
-                    PageHeader("Anmälningar", onBack = { goBack() }, backLabel = "Inställningar")
-                    if (admin != null) ReportsContent(admin, loadMember)
+                    PageHeader("Anmälningar", onBack = { goBack() }, backLabel = "Adminpanel")
+                    if (admin != null && members.status.admin) ReportsContent(admin, loadMember)
                 }
 
                 ProfilePage.DeleteAccount -> {
@@ -314,7 +318,8 @@ private fun ProfileHome(
     onRetry: () -> Unit,
     onOpen: (ProfilePage) -> Unit
 ) {
-    Text("Min profil", color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp)
+    Text(if (isLoading || loadFailed || profile.displayName.isBlank()) "Min profil" else welcomeText(profile.displayName),
+        color = RoseGold, fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 38.sp)
 
     if (isLoading) {
         Box(Modifier.fillMaxWidth().height(230.dp), contentAlignment = Alignment.Center) {

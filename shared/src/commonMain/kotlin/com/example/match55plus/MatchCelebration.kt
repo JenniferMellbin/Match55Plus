@@ -22,7 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -39,28 +40,18 @@ import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.random.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // Så lång tid tar det innan bild, text och knappar har kommit fram, i millisekunder
 private const val INTRO_LENGTH = 1000L
 
-// Klockan i animationen. Allt har kommit fram vid 1800 och de sista hjärtana slutar vid 7000.
+// Klockan i animationen. Allt har kommit fram vid 1800 och guldet tonar ut vid 4200.
 private const val CLOCK_INTRO = 1800
-private const val CLOCK_END = 7000
+private const val CLOCK_END = 4200
 
 // Så länge matchningen visas efter det, innan Upptäck kommer tillbaka
 private const val VISIBLE_TIME = 2000L
-
-// Ett hjärta eller en konfettiprick
-private data class Particle(
-    val position: Float,
-    val size: Float,
-    val delay: Float,
-    val duration: Float,
-    val color: Color
-)
 
 // Visas när båda har valt varandra och går sedan tillbaka till Upptäck av sig själv
 @Composable
@@ -70,11 +61,11 @@ internal fun MatchCelebration(
     onContinue: () -> Unit
 ) {
     if (match.profile.isExample) {
-        ExampleMatch(match.profile, onMessage, onContinue)
+        ExampleMatch(match, onMessage, onContinue)
         return
     }
 
-    // Har båda valt Båda visas hjärtan och konfetti samtidigt
+    // Har båda valt Båda visas båda symbolerna
     val showLove = match.goal != RelationshipGoal.Friendship
     val showFriendship = match.goal != RelationshipGoal.Love
     val profile = match.profile
@@ -144,8 +135,6 @@ internal fun MatchCelebration(
                 )
             }
     ) {
-        if (showLove) RisingHearts { clock.value }
-        if (showFriendship) Confetti { clock.value }
 
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 28.dp, vertical = 20.dp),
@@ -159,16 +148,7 @@ internal fun MatchCelebration(
                 Spacer(Modifier.height(50.dp))
                 Box(Modifier.size(200.dp)) {
 
-                    // Ringen sprider sig två gånger
-                    Box(
-                        Modifier.matchParentSize().graphicsLayer {
-                            val first = phase(600f, 1300f)
-                            val ring = if (first < 1f) first else phase(1900f, 1300f)
-                            scaleX = 1f + 0.5f * ring
-                            scaleY = scaleX
-                            alpha = if (ring == 0f || ring == 1f) 0f else 0.8f * (1f - ring)
-                        }.border(3.dp, RoseGold, CircleShape)
-                    )
+                    GoldHalo(Modifier.matchParentSize()) { phase(300f, 3800f) }
                     PersonPhoto(
                         profile,
                         contentDescription = null,
@@ -190,7 +170,7 @@ internal fun MatchCelebration(
                                 .graphicsLayer {
                                     // Vännerna glider in från sidan
                                     val progress = phase(500f, 700f)
-                                    translationX = (1f - overshoot(progress)) * 170.dp.toPx()
+                                    translationX = (1f - progress) * 22.dp.toPx()
                                     alpha = progress
                                 }
                         )
@@ -263,7 +243,10 @@ internal fun MatchCelebration(
 
 // En övning ligger kvar tills användaren väljer nästa steg.
 @Composable
-private fun ExampleMatch(profile: Person, onMessage: () -> Unit, onContinue: () -> Unit) {
+private fun ExampleMatch(match: Match, onMessage: () -> Unit, onContinue: () -> Unit) {
+    val profile = match.profile
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(match) { progress.animateTo(1f, tween(2100, easing = LinearEasing)) }
     Column(
         Modifier.fillMaxSize().background(Burgundy).safeDrawingPadding()
             .verticalScroll(rememberScrollState()).padding(24.dp),
@@ -272,7 +255,11 @@ private fun ExampleMatch(profile: Person, onMessage: () -> Unit, onContinue: () 
     ) {
         Text("Testmatchning", color = RoseGold, fontFamily = FontFamily.Serif,
             fontSize = 28.sp, lineHeight = 36.sp, textAlign = TextAlign.Center)
-        PersonPhoto(profile, null, Modifier.size(120.dp).clip(CircleShape))
+        Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+            GoldHalo(Modifier.size(120.dp)) { progress.value }
+            PersonPhoto(profile, null, Modifier.size(120.dp).clip(CircleShape).border(2.dp, RoseGold, CircleShape))
+        }
+        GoalBadge(match.goal)
         Text("${profile.name} är en påhittad profil. Du kan prova chatten utan att någon tar emot dina meddelanden.",
             color = Cream, fontSize = 18.sp, lineHeight = 26.sp, textAlign = TextAlign.Center)
         GoldButton("Prova chatten", onClick = onMessage)
@@ -312,82 +299,39 @@ private fun heartbeat(time: Float): Float {
     val sinceStart = time - 1100f
     if (sinceStart < 0f || sinceStart > 3000f) return 1f
     val beat = (sinceStart % 1000f) / 600f
-    return if (beat > 1f) 1f else 1f + 0.2f * sin(beat * PI.toFloat())
+    return if (beat > 1f) 1f else 1f + 0.08f * sin(beat * PI.toFloat())
 }
 
-// Kärlek: små hjärtan som stiger uppåt
+// En tunn ljusbåge och små stjärnor runt fotot. Ingen upprepning över text eller knappar.
 @Composable
-private fun RisingHearts(time: () -> Float) {
-    val hearts = remember {
-        val random = Random(4)
-        List(16) {
-            Particle(
-                position = 0.05f + random.nextFloat() * 0.9f,
-                size = 18f + random.nextFloat() * 18f,
-                delay = 500f + random.nextFloat() * 2000f,
-                duration = 3000f + random.nextFloat() * 1500f,
-                color = listOf(RoseGold, Raspberry, DustyRose)[it % 3]
-            )
-        }
-    }
-    val heart = remember {
-        Path().apply {
-            moveTo(12f, 21f)
-            cubicTo(10f, 19f, 2f, 13f, 2f, 7.5f)
-            cubicTo(2f, 2f, 9f, 1f, 12f, 6f)
-            cubicTo(15f, 1f, 22f, 2f, 22f, 7.5f)
-            cubicTo(22f, 13f, 14f, 19f, 12f, 21f)
-            close()
-        }
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        hearts.forEach { particle ->
-            val progress = (time() - particle.delay) / particle.duration
-            if (progress > 0f && progress < 1f) {
-                val heartScale = particle.size.dp.toPx() / 24f
-                val start = size.height + 40.dp.toPx()
-                withTransform({
-                    translate(particle.position * size.width, start * (1f - progress))
-                    scale(heartScale, heartScale, Offset.Zero)
-                }) {
-                    // Tonar ut när hjärtat närmar sig toppen
-                    drawPath(heart, particle.color, alpha = (1f - progress).coerceAtMost(0.7f))
-                }
+private fun GoldHalo(modifier: Modifier, progress: () -> Float) {
+    Canvas(modifier) {
+        val t = progress()
+        val radius = size.minDimension / 2f + 6.dp.toPx()
+        val gold = Color(0xFFFFDC91)
+        drawCircle(RoseGold, radius, alpha = .5f, style = Stroke(1.dp.toPx()))
+        if (t <= 0f || t >= 1f) return@Canvas
+        val glow = sin(PI.toFloat() * t)
+        drawArc(gold, -145f + 300f * t, 64f, false,
+            topLeft = center - Offset(radius, radius),
+            size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
+            alpha = glow, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        repeat(12) { i ->
+            val stage = ((t - (i * 7 % 12) * .04f) / .56f).coerceIn(0f, 1f)
+            if (stage <= 0f || stage >= 1f) return@repeat
+            val angle = (i + .4f) * PI.toFloat() / 6f
+            val point = center + Offset(cos(angle), sin(angle)) * (radius + (5f + stage * 18f).dp.toPx())
+            val opacity = sin(PI.toFloat() * stage)
+            val r = (4 + (i % 3) * 2).dp.toPx() * opacity
+            val star = Path().apply {
+                moveTo(point.x, point.y - r)
+                quadraticTo(point.x, point.y, point.x + .74f * r, point.y)
+                quadraticTo(point.x, point.y, point.x, point.y + r)
+                quadraticTo(point.x, point.y, point.x - .74f * r, point.y)
+                quadraticTo(point.x, point.y, point.x, point.y - r)
+                close()
             }
-        }
-    }
-}
-
-// Vänskap: färgglada prickar som sprids från bilden
-@Composable
-private fun Confetti(time: () -> Float) {
-    val dots = remember {
-        val random = Random(4)
-        List(24) {
-            Particle(
-                position = it / 24f,
-                size = 160f + random.nextFloat() * 130f,
-                delay = 700f + random.nextFloat() * 200f,
-                duration = 2400f,
-                color = listOf(RoseGold, Raspberry, DustyRose, Cream)[it % 4]
-            )
-        }
-    }
-    Canvas(Modifier.fillMaxSize()) {
-        val center = Offset(size.width / 2f, size.height * 0.34f)
-        dots.forEach { particle ->
-            val progress = (time() - particle.delay) / particle.duration
-            if (progress > 0f && progress < 1f) {
-                val eased = 1f - (1f - progress) * (1f - progress)
-                val angle = particle.position * 2f * PI.toFloat()
-                val distance = particle.size.dp.toPx() * eased
-                drawCircle(
-                    particle.color,
-                    radius = 6.5.dp.toPx(),
-                    center = center + Offset(cos(angle) * distance, sin(angle) * distance),
-                    alpha = ((1f - progress) * 4f).coerceAtMost(1f)
-                )
-            }
+            drawPath(star, gold, alpha = opacity)
         }
     }
 }

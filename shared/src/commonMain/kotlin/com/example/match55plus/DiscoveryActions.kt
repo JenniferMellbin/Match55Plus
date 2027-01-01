@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val friendshipIcon = ImageVector.Builder("Friendship", 32.dp, 32.dp, 24f, 24f).apply {
-    path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 1.6f, strokeLineCap = StrokeCap.Round) {
+    path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
         moveTo(10f, 6.5f)
         curveTo(10f, 10.5f, 4f, 10.5f, 4f, 6.5f)
         curveTo(4f, 2.5f, 10f, 2.5f, 10f, 6.5f); close()
@@ -58,3 +58,37 @@ internal fun DiscoveryActions(onSkip: () -> Unit, onInterest: () -> Unit) {
         }
     }
 }
+
+// Knapparna för vänskap, kärlek och båda
+@Composable
+internal fun InterestChoices(onChoose: (RelationshipGoal) -> Unit) {
+    for (goal in listOf(RelationshipGoal.Friendship, RelationshipGoal.Love, RelationshipGoal.Both)) {
+        Button(
+            onClick = { onChoose(goal) },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = RoseGold, contentColor = Burgundy)
+        ) {
+            GoalIcons(goal)
+            Spacer(Modifier.width(10.dp))
+            Text(if (goal == RelationshipGoal.Both) "Båda" else goal.label,
+                fontSize = 18.sp, lineHeight = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        }
+    }
+}
+
+// Mikrofonen vid Spela in röstmeddelande
+internal val microphoneIcon = ImageVector.Builder("Mikrofon", 24.dp, 24.dp, 24f, 24f).apply {
+    path(fill = null, stroke = SolidColor(Color.Black), strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {
+        moveTo(9f, 5f)
+        curveTo(9f, 1f, 15f, 1f, 15f, 5f)
+        lineTo(15f, 11f)
+        curveTo(15f, 15f, 9f, 15f, 9f, 11f)
+        close()
+        moveTo(5f, 10f)
+        curveTo(5f, 21f, 19f, 21f, 19f, 10f)
+        moveTo(12f, 18f)
+        lineTo(12f, 22f)
+    }
+}.build()

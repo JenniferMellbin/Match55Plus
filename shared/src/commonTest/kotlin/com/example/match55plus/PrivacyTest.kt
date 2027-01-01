@@ -34,12 +34,20 @@ class PrivacyTest {
     fun textFromOthersCannotBecomeCodeInTheExport() {
         val html = DataExport(
             listOf(ExportSection("Samtal med <b>Bo</b>", listOf("Bo" to "<script>alert('hej')</script>")), ExportSection("Tom", emptyList())),
-            photos = listOf("abc+/=", "\"><script>")
+            photos = listOf("abc+/=", "\"><script>"),
+            sounds = listOf(ExportSound("<b>Bo</b>", "def+/="), ExportSound("Fel", "\"><script>"))
         ).toHtml("2026-12-31")
         assertFalse("<script" in html)
         assertFalse("<b>Bo" in html)
         assertTrue("&lt;script&gt;" in html)
         assertTrue("base64,abc+/=" in html)
+        assertTrue("audio/mp4;base64,def+/=" in html)
         assertTrue("Inget sparat." in html)
+    }
+
+    @Test
+    fun voiceLengthIsShownInMinutesAndSeconds() {
+        assertEquals("0:05", voiceLength(5))
+        assertEquals("1:00", voiceLength(MAX_VOICE_SECONDS))
     }
 }

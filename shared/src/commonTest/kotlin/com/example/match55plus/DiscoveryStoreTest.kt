@@ -11,6 +11,32 @@ class DiscoveryStoreTest {
     private val second = exampleProfiles[1]
 
     @Test
+    fun answeringAnIncomingLikeSeparatesItFromPendingLikes() {
+        val store = DiscoveryStore()
+        val like = Match(first, requireNotNull(first.example?.likesYouFor))
+        assertTrue(store.isWaitingForAnswer(like))
+        assertTrue(store.matches.isEmpty())
+        store.answer(first, like.goal)
+        assertFalse(store.isWaitingForAnswer(like))
+        assertEquals(listOf(like), store.matches)
+        val restored = DiscoveryStore().apply { restore(store.savedChoices()) }
+        assertFalse(restored.isWaitingForAnswer(like))
+        assertEquals(listOf(like), restored.matches)
+        restored.unmatch(first)
+        assertFalse(restored.isWaitingForAnswer(like))
+        assertTrue(restored.matches.isEmpty())
+    }
+
+    @Test
+    fun decliningALikeRemovesItFromBothLists() {
+        val store = DiscoveryStore()
+        val like = Match(first, requireNotNull(first.example?.likesYouFor))
+        store.answer(first, null)
+        assertFalse(store.isWaitingForAnswer(like))
+        assertTrue(store.matches.isEmpty())
+    }
+
+    @Test
     fun onlyChosenProfilesBecomeMatches() {
         val store = DiscoveryStore()
         assertNull(store.choose(first, null))

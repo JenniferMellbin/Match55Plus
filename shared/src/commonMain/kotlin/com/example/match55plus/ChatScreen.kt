@@ -23,6 +23,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 // Samtalet med en matchning. onSend svarar om meddelandet togs emot.
 @Composable
@@ -32,6 +33,8 @@ internal fun ChatScreen(
     unread: Boolean,
     sendFailed: Boolean,
     onSend: (String) -> Boolean,
+    loadVoice: suspend (VoiceNote) -> VoiceClip?,
+    onVoice: (VoiceClip) -> Unit,
     onRead: () -> Unit,
     onBack: () -> Unit,
     onUnmatch: () -> Unit,
@@ -39,6 +42,11 @@ internal fun ChatScreen(
     onReport: () -> Unit
 ) {
     val profile = match.profile
+    val voice = key(profile.id) { LocalVoiceSession.current?.invoke() }
+    val limited = !profile.isExample && unanswered(messages) >= MAX_UNANSWERED
+    LaunchedEffect(limited, profile.hasLeft) {
+        if (limited || profile.hasLeft) voice?.discard()
+    }
     val listState = rememberLazyListState()
 
     // Råd när den andra skriver om pengar, koder eller vill flytta samtalet
@@ -124,7 +132,7 @@ internal fun ChatScreen(
             }
             itemsIndexed(messages) { index, message ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MessageBubble(message, isExample = profile.isExample)
+                    MessageBubble(message, isExample = profile.isExample, session = voice, loadVoice = loadVoice)
                     warnings[index]?.let { warning -> ScamWarningCard(warning, onAct = { showSafety = true }) }
                 }
             }
@@ -141,13 +149,19 @@ internal fun ChatScreen(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)
             )
         }
-        if (profile.hasLeft) {
+        if (!profile.hasLeft && limited) {
+            Text("Du har skickat $MAX_UNANSWERED meddelanden i rad. Vänta på svar innan du skriver igen.",
+                color = Cream, fontSize = 17.sp, lineHeight = 24.sp, modifier = Modifier.padding(16.dp))
+        } else if (profile.hasLeft) {
             Text(
                 "Det går inte att skriva till den här personen längre.",
                 color = DustyRose, fontSize = 16.sp, modifier = Modifier.padding(20.dp)
             )
         } else {
-            MessageInput(text, onTextChange = { text = it }) { if (onSend(text)) text = "" }
+            if (voice != null) VoiceControls(voice, profile.isExample, onVoice)
+            if (voice?.recording != true && voice?.draft == null) {
+                MessageInput(text, onTextChange = { text = it }) { if (onSend(text)) text = "" }
+            }
         }
     }
 
@@ -169,9 +183,15 @@ internal fun ChatScreen(
 
 // Egna meddelanden visas till höger och den andras till vänster
 @Composable
-private fun MessageBubble(message: ChatMessage, isExample: Boolean) {
+private fun MessageBubble(
+    message: ChatMessage,
+    isExample: Boolean,
+    session: VoiceSession?,
+    loadVoice: suspend (VoiceNote) -> VoiceClip?
+) {
     val fromMe = message.fromMe
     val status = when {
+        isExample && message.voice != null -> "Test · bara på denna enhet"
         message.pending -> "Skickas…"
         fromMe -> "Skickat"
         isExample -> "Exempelmeddelande"
@@ -195,7 +215,10 @@ private fun MessageBubble(message: ChatMessage, isExample: Boolean) {
                 bottomStart = if (fromMe) 20.dp else 5.dp
             )
         ) {
-            Text(
+            val note = message.voice
+            if (note != null && session != null) {
+                PlayVoice(session, note, LocalContentColor.current, loadVoice)
+            } else Text(
                 message.text, fontSize = 18.sp, lineHeight = 26.sp,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
             )
@@ -238,6 +261,7 @@ private fun MessageInput(text: String, onTextChange: (String) -> Unit, onSend: (
             )
         )
         Button(
+            enabled = text.isNotBlank(),
             onClick = {
                 val number = sensitiveNumberIn(text)
                 if (number != null) sensitiveNumber = number else onSend()
@@ -247,7 +271,9 @@ private fun MessageInput(text: String, onTextChange: (String) -> Unit, onSend: (
             contentPadding = PaddingValues(horizontal = 20.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = RoseGold,
-                contentColor = Burgundy
+                contentColor = Burgundy,
+                disabledContainerColor = Bordeaux,
+                disabledContentColor = DustyRose
             )
         ) {
             Text("Skicka", fontSize = 17.sp, fontWeight = FontWeight.Bold)
@@ -263,5 +289,87 @@ private fun MessageInput(text: String, onTextChange: (String) -> Unit, onSend: (
             },
             onDismiss = { sensitiveNumber = null }
         )
+    }
+}
+
+// Knappen som hämtar och spelar upp ett röstmeddelande
+@Composable
+private fun PlayVoice(
+    session: VoiceSession,
+    note: VoiceNote,
+    color: Color,
+    loadVoice: suspend (VoiceNote) -> VoiceClip?
+) {
+    val scope = rememberCoroutineScope()
+    var clip by remember(note) { mutableStateOf(note.clip) }
+    var loading by remember(note) { mutableStateOf(false) }
+    var failed by remember(note) { mutableStateOf(false) }
+
+    TextButton(
+        onClick = {
+            val ready = clip
+            if (ready != null) {
+                session.toggle(ready)
+            } else if (!loading) {
+                loading = true
+                failed = false
+                scope.launch {
+                    clip = loadVoice(note)
+                    loading = false
+                    failed = clip == null
+                    clip?.let { session.toggle(it) }
+                }
+            }
+        },
+        enabled = !session.recording,
+        modifier = Modifier.heightIn(min = 52.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp)
+    ) {
+        Text(
+            when {
+                clip != null && session.playing === clip -> "■  Stoppa"
+                loading -> "Hämtar…"
+                failed -> "Gick inte att hämta. Försök igen"
+                else -> "▶  Lyssna · ${voiceLength(note.seconds)}"
+            },
+            color = color, fontSize = 17.sp, fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+// Spelar in, lyssnar igenom och skickar
+@Composable
+private fun VoiceControls(session: VoiceSession, example: Boolean, send: (VoiceClip) -> Unit) {
+    val clip = session.draft
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        session.error?.let { Text(it, color = Cream, fontSize = 16.sp, lineHeight = 22.sp) }
+        when {
+            session.recording -> {
+                Text("Spelar in · ${voiceLength(session.elapsed)} av ${voiceLength(MAX_VOICE_SECONDS)}", color = Cream,
+                    fontSize = 18.sp, modifier = Modifier.padding(vertical = 8.dp))
+                GoldButton("Stoppa inspelning") { session.stop() }
+                TextButton(onClick = session::discard) { Text("Avbryt", color = Cream, fontSize = 17.sp) }
+            }
+            clip != null -> {
+                if (example) Text("Testljudet sparas bara under den här sessionen.", color = DustyRose, fontSize = 15.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    PlayVoice(session, remember(clip) { VoiceNote("draft", clip.seconds, clip) }, RoseGold) { it.clip }
+                    TextButton(onClick = session::discard) { Text("Ta bort", color = Cream, fontSize = 17.sp) }
+                }
+                GoldButton(if (example) "Prova att skicka" else "Skicka röstmeddelande") {
+                    if (session.draft === clip) {
+                        session.discard()
+                        send(clip)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+            }
+            else -> TextButton(onClick = session::record, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Icon(microphoneIcon, null, tint = RoseGold)
+                Spacer(Modifier.width(8.dp))
+                Text("Spela in röstmeddelande", color = RoseGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            }
+        }
     }
 }

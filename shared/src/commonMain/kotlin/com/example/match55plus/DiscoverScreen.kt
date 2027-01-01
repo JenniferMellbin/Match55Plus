@@ -116,6 +116,7 @@ internal val firstExampleProfiles = listOf(
 // Visar en profil i taget. Användaren kan hoppa över eller välja vänskap eller kärlek.
 @Composable
 internal fun DiscoverScreen(
+    displayName: String,
     people: List<Person>,
     store: DiscoveryStore,
     safety: SafetyStore,
@@ -191,12 +192,17 @@ internal fun DiscoverScreen(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
-            Row(Modifier.align(Alignment.Center).padding(horizontal = 52.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Icon(matchesIcon, null, Modifier.size(32.dp), tint = Cream)
-                Spacer(Modifier.width(6.dp))
-                Text("Match55+", color = Cream, fontFamily = FontFamily.Serif,
-                    fontWeight = FontWeight.Bold, fontSize = 31.sp)
+            Column(Modifier.align(Alignment.Center).padding(horizontal = 54.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(matchesIcon, null, Modifier.size(23.dp), tint = RoseGold)
+                    Spacer(Modifier.width(5.dp))
+                    Text("Match55+", color = RoseGold, fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Bold, fontSize = 19.sp, lineHeight = 23.sp)
+                }
+                Text(welcomeText(displayName), color = Cream, fontFamily = FontFamily.Serif,
+                    fontSize = 21.sp, lineHeight = 26.sp, textAlign = TextAlign.Center,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
             }
             TextButton(onClick = { showFilters = true }, modifier = Modifier.align(Alignment.CenterEnd),
                 contentPadding = PaddingValues(0.dp)) {
@@ -358,8 +364,8 @@ internal fun DiscoverScreen(
                         }
                     }
 
-                    if (profile.isExample) {
-                        Text("Exempelprofil · Ingen riktig person", color = Cream, fontSize = 14.sp,
+                    if (profile.isExample || profile.showEmailBadge) {
+                        Text(if (profile.isExample) "Exempelprofil · Ingen riktig person" else "✓ E-post verifierad", color = Cream, fontSize = 14.sp,
                             modifier = Modifier.align(Alignment.BottomCenter)
                                 .padding(8.dp).background(Burgundy.copy(alpha = .86f), RoundedCornerShape(16.dp))
                                 .padding(horizontal = 12.dp, vertical = 4.dp))
@@ -404,7 +410,9 @@ internal fun DiscoverScreen(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     HorizontalDivider(Modifier.width(60.dp), color = RoseGold)
-                    Icon(matchesIcon, null, Modifier.padding(horizontal = 8.dp).size(20.dp), tint = RoseGold)
+                    CompositionLocalProvider(LocalContentColor provides RoseGold) {
+                        GoalIcons(profile.goal, Modifier.padding(horizontal = 10.dp, vertical = 3.dp))
+                    }
                     HorizontalDivider(Modifier.width(60.dp), color = RoseGold)
                 }
                 Text("Söker ${profile.goal.label.lowercase()}", color = Cream,
@@ -584,15 +592,7 @@ internal fun DiscoverScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    DiscoverButton("Vänskap") {
-                        choose(RelationshipGoal.Friendship)
-                    }
-                    DiscoverButton("Kärlek") {
-                        choose(RelationshipGoal.Love)
-                    }
-                    DiscoverButton("Båda") {
-                        choose(RelationshipGoal.Both)
-                    }
+                    InterestChoices { choose(it) }
                 }
             }
         )
@@ -617,6 +617,7 @@ internal fun DiscoverScreen(
                         Arrangement.spacedBy(16.dp)
                 ) {
 
+                    VerificationNote(profile)
                     Text(
                         text = profile.about.ifBlank { "${profile.name} har inte skrivit något om sig än." },
                         color = Cream,
@@ -701,5 +702,15 @@ private fun DiscoverButton(text: String, onClick: () -> Unit) {
         )
     ) {
         Text(text, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+// Förklarar vad bocken vid en medlem betyder
+@Composable
+internal fun VerificationNote(profile: Person) {
+    if (profile.showEmailBadge) {
+        Text("✓ E-post verifierad", color = RoseGold, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Text("Medlemmen har bekräftat sin e-postadress och profilen har godkänts. Vi har inte kontrollerat personens identitet.",
+            color = Cream, fontSize = 16.sp, lineHeight = 23.sp)
     }
 }

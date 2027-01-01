@@ -10,6 +10,13 @@ import kotlinx.datetime.toLocalDateTime
 // Längsta meddelandet som går att skriva
 const val MAX_MESSAGE_LENGTH = 1000
 
+// Så många meddelanden i rad går att skicka utan svar
+internal const val MAX_UNANSWERED = 10
+
+// Räknar de egna meddelandena sedan den andra senast skrev
+internal fun unanswered(messages: List<ChatMessage>): Int =
+    messages.asReversed().take(MAX_UNANSWERED).takeWhile { it.fromMe }.size
+
 // Visas under det senaste meddelandet i listan
 enum class ChatStatus(val label: String) {
     Unread("Oläst"),
@@ -25,7 +32,10 @@ data class ChatMessage(
     val fromMe: Boolean = true,
 
     // Meddelandet är inte framme än, till exempel när nätet saknas
-    val pending: Boolean = false
+    val pending: Boolean = false,
+
+    // Finns bara när meddelandet är inspelat
+    val voice: VoiceNote? = null
 ) {
 
     // Klockslaget, till exempel "21.05". Äldre meddelanden får även dagen.
@@ -65,6 +75,13 @@ internal class ChatStore {
         return true
     }
 
+    // Testljud stannar i minnet och följer aldrig med till kontot.
+    fun tryVoice(id: String, clip: VoiceClip) {
+        val note = VoiceNote("test", clip.seconds, clip)
+        conversations[id] = messagesWith(id) + ChatMessage(VOICE_LABEL, Clock.System.now(), voice = note)
+        unreadIds.remove(id)
+    }
+
     // Lägger till ett meddelande från den andra personen
     fun receive(id: String, text: String, now: Instant = Clock.System.now()) {
         conversations[id] = messagesWith(id) + ChatMessage(text, now, fromMe = false)
@@ -79,7 +96,7 @@ internal class ChatStore {
 
     // Samtalen i den form som sparas på kontot
     fun savedChats(): List<SavedChat> = conversations.map { (id, messages) ->
-        SavedChat(id, messages.takeLast(MAX_SAVED_MESSAGES), unreadIds[id] == true)
+        SavedChat(id, messages.filter { it.voice == null }.takeLast(MAX_SAVED_MESSAGES), unreadIds[id] == true)
     }
 
     // Lägger tillbaka sparade samtal när användaren loggar in

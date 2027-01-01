@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 // Innehållet på sidan Anmälningar. Den syns bara för den som är administratör i Firebase.
 @Composable
-internal fun ReportsContent(admin: AdminService, loadMember: suspend (String) -> Person?) {
+internal fun ReportsContent(admin: AdminService, loadMember: suspend (String) -> Person?, suspensions: Boolean = false) {
     val scope = rememberCoroutineScope()
     var reports by remember { mutableStateOf<List<MemberReport>?>(null) }
     var failed by remember { mutableStateOf(false) }
@@ -65,7 +65,20 @@ internal fun ReportsContent(admin: AdminService, loadMember: suspend (String) ->
         return
     }
 
-    val (new, handled) = loaded.partition { it.status == ReportStatus.New }
+    if (suspensions) {
+        val active = loaded.filter { it.status == ReportStatus.Suspended }
+        if (active.isEmpty()) ProfileNote("Inga avstängda konton.")
+        active.forEach { report ->
+            key(report.id) {
+                ReportCard(report, loadMember) {
+                    OutlineButton("Öppna kontot igen") { handle { admin.liftSuspension(report) } }
+                }
+            }
+        }
+        return
+    }
+    val new = loaded.filter { it.status == ReportStatus.New }
+    val handled = loaded.filter { it.status == ReportStatus.Closed }
     if (new.isEmpty()) ProfileNote("Det finns inga nya anmälningar.")
     new.forEach { report ->
         key(report.id) {
@@ -86,11 +99,7 @@ internal fun ReportsContent(admin: AdminService, loadMember: suspend (String) ->
     if (showHandled) {
         handled.forEach { report ->
             key(report.id) {
-                ReportCard(report, loadMember) {
-                    if (report.status == ReportStatus.Suspended) {
-                        OutlineButton("Öppna kontot igen") { handle { admin.liftSuspension(report) } }
-                    }
-                }
+                ReportCard(report, loadMember) {}
             }
         }
     }
@@ -103,7 +112,7 @@ internal fun ReportsContent(admin: AdminService, loadMember: suspend (String) ->
             text = {
                 Text(
                     "Profilen och bilden tas bort och personen kan inte skriva till någon. " +
-                            "Du kan öppna kontot igen under Visa hanterade.",
+                            "Du kan öppna kontot igen under Avstängningar.",
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             },

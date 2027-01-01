@@ -43,6 +43,7 @@ internal fun ReviewContent(admin: AdminService) {
             try {
                 admin.reviewProfile(person.id, approved)
                 people = people?.filter { it.id != person.id }
+                if (people.isNullOrEmpty()) attempt++
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

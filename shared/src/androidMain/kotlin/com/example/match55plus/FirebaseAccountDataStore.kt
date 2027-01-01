@@ -7,6 +7,7 @@ import com.google.firebase.firestore.Source
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.io.encoding.Base64
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeout
 
@@ -75,6 +76,7 @@ class FirebaseAccountDataStore(
 
         // Matchningar med alla meddelanden, även den andras, eftersom de är en del av samtalet
         val matches = database.collection("matches").whereArrayContains("members", userId).get(Source.SERVER).await()
+        val sounds = mutableListOf<ExportSound>()
         matches.documents.filter { it.getString("closedBy") == null }.forEach { match ->
             val other = (match.get("members") as? List<*>).orEmpty().firstOrNull { it != userId }?.toString().orEmpty()
             val name = members.loadMember(other)?.name ?: "En medlem"
@@ -86,6 +88,13 @@ class FirebaseAccountDataStore(
                     "$from, ${readable(it.get("sentAt"))}" to it.getString("text").orEmpty()
                 }
             )
+            messages.documents.filter { it.contains("seconds") }.forEach {
+                val sound = match.reference.collection("audio").document(it.id).get(Source.SERVER).await().getBlob("sound")
+                val from = if (it.getString("from") == userId) "Jag till $name" else "$name till mig"
+                if (sound != null) {
+                    sounds += ExportSound("$from, ${readable(it.get("sentAt"))}", Base64.encode(sound.toBytes()))
+                }
+            }
         }
 
         val reports = database.collection("reports").whereEqualTo("from", userId).get(Source.SERVER).await()
@@ -104,7 +113,7 @@ class FirebaseAccountDataStore(
         val photos = drafts.load(userId)?.photos.orEmpty().ifEmpty {
             (0 until MAX_PHOTOS).mapNotNull { members.loadPhoto(userId, it) }
         }
-        DataExport(sections, photos)
+        DataExport(sections, photos, sounds)
     }
 
     // Uppgifterna om själva inloggningen

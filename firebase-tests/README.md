@@ -88,3 +88,26 @@ preservation/removal of local images. To manually verify production, save in
 the app, confirm that it reports profile text saved on the account, then check
 that a second device restores the text without the first device's picture.
 Do not clear the original device's data during this test.
+
+## Adminpanel
+
+Under Min profil → Inställningar → Adminpanel hämtas antalet väntande
+profiler, öppna anmälningar och avstängda konton direkt från Firestore.
+Bara administratörer ser panelen.
+
+Kör `node firebase-tests/admin-statistics.mjs` från projektroten på
+projektägarens dator efter inloggning i Firebase CLI. Vid behov används
+`firebase-tests/node_modules/.bin/firebase login --interactive` med
+projektägarens Google-konto. Använd aldrig projektägarens behörigheter i appen.
+
+Skriptet begär bara antalet Firebase Authentication-konton (även overifierade
+och avstängda) och räknar öppna par per kategori i Firestore. Testmatchningar
+ingår inte. Endast fältet `statistics` på befintliga administratörsdokument
+uppdateras. Inga matchningar, meddelanden eller kontouppgifter kopieras dit.
+Senaste mättid visas i panelen. Knappen hämtar senaste sparade mätning och
+läser om granskningskön. Den startar inte själv en ny mätning.
+
+På projektägarens Mac kör användarjobbet `se.match55plus.admin-statistics`
+skriptet kl. 09.00 lokal tid. Det behöver en giltig Firebase CLI-inloggning
+och att projektet, Node och firebase-tests/node_modules ligger kvar.
+Kontrollera jobbet med `launchctl print gui/$(id -u)/se.match55plus.admin-statistics`.

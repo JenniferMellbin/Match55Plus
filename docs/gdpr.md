@@ -14,7 +14,7 @@ Det är ett arbetsdokument och ersätter inte råd från en jurist.
 | Testchattar | exempelprofil, text och tid på medlemmens privata konto | avtal | tills exemplen återställs, samtalet tas bort eller kontot raderas |
 | Profil som visas för andra | namn, ålder, kön, ort, bilder, presentation, intressen, vad man söker | uttryckligt samtycke, artikel 9.2 a | tills samtycket tas tillbaka |
 | Matchning | val, vem man vill träffa, ålder och avstånd i filtret | uttryckligt samtycke | tills samtycket tas tillbaka eller kontot raderas |
-| Meddelanden | texter och tider | avtal | tills någon avslutar matchningen |
+| Meddelanden | texter, röstmeddelanden på högst en minut och tider | avtal | tills någon avslutar matchningen |
 | Anmälningar | vem, om vem, orsak och beskrivning | berättigat intresse: trygghet | gallras i omgångar efter ett år när admin öppnar listan, pågående avstängningar undantas |
 | Granskning av nya profiler | profilen och svaret | berättigat intresse: trygghet | så länge profilen finns |
 | Synpunkter om appen | vem och vad man skrev | berättigat intresse: förbättra appen | tills kontot raderas |

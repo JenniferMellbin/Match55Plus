@@ -102,7 +102,10 @@ interface MemberService {
     fun messages(userId: String, memberId: String): Flow<List<ChatMessage>>
 
     // Skickar ett meddelande till en matchning
-    suspend fun send(userId: String, memberId: String, text: String)
+    suspend fun send(userId: String, memberId: String, text: String, consecutive: Int, voice: VoiceClip? = null)
+
+    // Hämtar ljudet i ett röstmeddelande, eller null om det inte finns kvar
+    suspend fun loadVoice(userId: String, memberId: String, note: VoiceNote): VoiceClip?
 
     // Sparar att samtalet eller matchningen är öppnad
     suspend fun markAsRead(userId: String, memberId: String)
@@ -140,8 +143,21 @@ data class MemberReport(
     val status: ReportStatus
 )
 
+// Antal konton och matchningar, mätta av firebase-tests/admin-statistics.mjs
+data class AdminStatistics(
+    val accounts: Long, val love: Long, val friendship: Long, val both: Long, val updated: Instant
+) {
+    val matches get() = love + friendship + both
+}
+
+// Det som visas överst i adminpanelen
+data class AdminOverview(val waiting: Long, val reports: Long, val suspended: Long, val stats: AdminStatistics?)
+
 // Det som bara en administratör får göra
 interface AdminService {
+
+    // Antalen i adminpanelen
+    suspend fun overview(): AdminOverview
 
     // Profilerna som väntar på att bli godkända, den som har väntat längst först
     suspend fun loadWaitingProfiles(): List<Person>

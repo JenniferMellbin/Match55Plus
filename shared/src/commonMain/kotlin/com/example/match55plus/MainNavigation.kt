@@ -71,7 +71,7 @@ internal val matchesIcon = ImageVector.Builder(
     }
 }.build()
 
-// Den nedre menyn med appens tre flikar
+// De tre huvudflikarna. Gillningarna öppnas inifrån Matchningar.
 @Composable
 fun MainNavigation(
     selected: AppScreen,
@@ -91,21 +91,9 @@ fun MainNavigation(
             windowInsets = WindowInsets.navigationBars
         ) {
             val tabs = listOf(
-                Triple(
-                    AppScreen.Discover,
-                    "Upptäck",
-                    discoverIcon
-                ),
-                Triple(
-                    AppScreen.Profile,
-                    "Min profil",
-                    profileIcon
-                ),
-                Triple(
-                    AppScreen.Matches,
-                    "Matchningar",
-                    matchesIcon
-                )
+                Triple(AppScreen.Discover, "Upptäck", discoverIcon),
+                Triple(AppScreen.Profile, "Min profil", profileIcon),
+                Triple(AppScreen.Matches, "Matchningar", matchesIcon)
             )
 
             // Med mycket stor text i telefonen skulle flikarnas namn inte få plats bredvid varandra
@@ -120,20 +108,22 @@ fun MainNavigation(
                         }
                     },
                     icon = {
-                        // Antalet olästa samtal visas bara på Matchningar
-                        val unread = if (screen == AppScreen.Matches) unreadCount else 0
+                        val count = if (screen == AppScreen.Matches) unreadCount else 0
                         BadgedBox(
                             badge = {
-                                if (unread > 0) {
+                                if (count > 0) {
                                     Badge(containerColor = Raspberry, contentColor = Cream) {
-                                        Text(if (unread > 9) "9+" else "$unread", fontSize = 13.sp)
+                                        Text(if (count > 9) "9+" else "$count", fontSize = 13.sp)
                                     }
                                 }
                             }
                         ) {
                             Icon(
                                 imageVector = icon,
-                                contentDescription = if (unread > 0) "$label, $unread olästa samtal" else label,
+                                contentDescription = when {
+                                    count == 0 -> label
+                                    else -> "$label, $count nya matchningar eller olästa samtal"
+                                },
                                 modifier = Modifier.size(24.dp)
                             )
                         }

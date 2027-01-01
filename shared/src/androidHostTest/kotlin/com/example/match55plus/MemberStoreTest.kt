@@ -46,6 +46,26 @@ class MemberStoreTest {
         }
 
     @Test
+    fun waitForReplyAtTheLimit() {
+        service.chat.value = (1L..MAX_UNANSWERED.toLong()).map { message(it, fromMe = true) }
+        whileListening({ store.followChat("bo") }) { store.messagesWith("bo").size == MAX_UNANSWERED }
+        assertFalse(runBlocking { store.send("bo", "Hallå?") })
+        assertTrue(service.calls.none { it.startsWith("send ") })
+        service.chat.value += message(MAX_UNANSWERED + 1L)
+        whileListening({ store.followChat("bo") }) { store.messagesWith("bo").size == MAX_UNANSWERED + 1 }
+        assertTrue(runBlocking { store.send("bo", "Tack!") })
+        assertEquals("send bo 1 Tack!", service.calls.last())
+    }
+
+    @Test
+    fun voiceIsLoadedWhenAskedForAndAMissingSoundIsNotACrash() = runBlocking {
+        assertEquals(42, store.loadVoice("bo", VoiceNote("finns", 42))?.seconds)
+        assertNull(store.loadVoice("bo", VoiceNote("borta", 42)))
+        assertTrue(store.send("bo", "Den här texten används inte", VoiceClip(byteArrayOf(1), MAX_VOICE_SECONDS)))
+        assertEquals("send bo 1 $VOICE_LABEL", service.calls.last())
+    }
+
+    @Test
     fun profileNeedsNameAgeAndGenderToBeShown() {
         val draft = ProfileDraft(displayName = " Anna ", city = "Malmö", gender = Gender.Woman)
         assertNull(draft.copy(displayName = " ").publicProfile("anna", 66, RelationshipGoal.Love))
@@ -173,6 +193,22 @@ class MemberStoreTest {
     }
 
     @Test
+    fun incomingLikesCountIncludesOlderProfilesAndShrinksWhenRemoved() {
+        val people = (1..62).map { bo.copy(id = "p$it") }
+        val source = FakeMemberService(people)
+        val inbox = MemberStore(source, "anna")
+        source.likes.value = people.mapIndexed { index, person ->
+            MemberLike(person.id, RelationshipGoal.Both, Instant.fromEpochSeconds(index.toLong()))
+        }
+        whileListening({ inbox.listen() }) { inbox.likes.size == 62 }
+        assertEquals("p62", inbox.likes.first().profile.id)
+        assertEquals("p1", inbox.likes.last().profile.id)
+        source.likes.value = source.likes.value.drop(2)
+        whileListening({ inbox.listen() }) { inbox.likes.size == 60 }
+        assertEquals("p3", inbox.likes.last().profile.id)
+    }
+
+    @Test
     fun likesShowWhoIsWaitingForAnAnswer() {
         fun like(id: String, at: Long) = MemberLike(id, RelationshipGoal.Love, Instant.fromEpochSeconds(at))
         service.likes.value = listOf(like("bo", 1), like("cia", 2), like("borta", 3))
@@ -232,8 +268,11 @@ private class FakeMemberService(private val members: List<Person>) : MemberServi
     }
     override fun matches(userId: String): Flow<List<MemberMatch>> = matches
     override fun likes(userId: String): Flow<List<MemberLike>> = likes
-    override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = MutableStateFlow(emptyList())
-    override suspend fun send(userId: String, memberId: String, text: String) { calls += "send $memberId $text" }
+    val chat = MutableStateFlow<List<ChatMessage>>(emptyList())
+    override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = chat
+    override suspend fun send(userId: String, memberId: String, text: String, consecutive: Int, voice: VoiceClip?) { calls += "send $memberId $consecutive $text" }
+    override suspend fun loadVoice(userId: String, memberId: String, note: VoiceNote): VoiceClip? =
+        if (note.id == "finns") VoiceClip(byteArrayOf(1), note.seconds) else error("Inget nät")
     override suspend fun markAsRead(userId: String, memberId: String) { calls += "read $memberId" }
     override suspend fun unmatch(userId: String, memberId: String) { calls += "unmatch $memberId" }
     override fun blockedBy(userId: String): Flow<Set<String>> = blockers

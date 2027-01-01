@@ -22,8 +22,12 @@ data class Person(
     val thumb: String = "",
 
     // Finns bara hos exempelpersonerna
-    val example: ExampleDetails? = null
+    val example: ExampleDetails? = null,
+
+    // Endast publicerade medlemsprofiler som lästs från Firebase.
+    val approvedWithVerifiedEmail: Boolean = false
 ) {
+    val showEmailBadge get() = approvedWithVerifiedEmail && !isExample && !hasLeft
     val isExample: Boolean get() = example != null
 
     // Så många bilder går det att bläddra mellan

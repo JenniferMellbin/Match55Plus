@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 internal fun ComponentActivity.setMatchContent(content: @Composable () -> Unit) {
     setContent {
         CompositionLocalProvider(
+            LocalVoiceSession provides { rememberAndroidVoice(this@setMatchContent) },
             LocalLocationPicker provides { result -> AndroidLocationButton(result) },
             LocalLoginLocation provides { userId, result -> rememberLoginLocation(userId, result) }
         ) {

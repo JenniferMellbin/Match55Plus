@@ -52,6 +52,7 @@ enum class AppScreen {
     EmailLogin,
     Profile,
     Discover,
+    Likes,
     Matches,
     Chat,
     Report
@@ -259,11 +260,11 @@ fun App(
                 }
             }
 
-            // Firar nya matchningar, en i taget och bara en gång, i Upptäck och Matchningar
+            // Firar nya matchningar, en i taget och bara en gång, på huvudflikarna
             val celebrated = remember { mutableStateListOf<String>() }
             val unseen = conversations.firstOrNull { it.isNew && it.lastMessage == null && it.id !in celebrated }
             LaunchedEffect(unseen?.id, currentScreen, newMatch, showAd, showGuide) {
-                val canCelebrate = currentScreen == AppScreen.Discover || currentScreen == AppScreen.Matches
+                val canCelebrate = currentScreen in listOf(AppScreen.Discover, AppScreen.Likes, AppScreen.Matches)
                 if (unseen != null && !showGuide && canCelebrate && newMatch == null && !showAd) {
                     celebrated.add(unseen.id)
                     newMatch = unseen.match
@@ -389,6 +390,7 @@ fun App(
                 it.emailVerified && currentScreen in listOf(
                     AppScreen.Profile,
                     AppScreen.Discover,
+                    AppScreen.Likes,
                     AppScreen.Matches,
                     AppScreen.Chat,
                     AppScreen.Report
@@ -404,7 +406,7 @@ fun App(
             val needsNewConsent = member != null && !needsAgeCheck && activityLoaded &&
                     memberStore.status.published != null && !memberStore.status.termsAccepted
             val showNavigation = member != null && !needsNewConsent && !showGuide && !needsAgeCheck && activityLoaded && !memberStore.status.suspended &&
-                    currentScreen != AppScreen.Chat &&
+                    currentScreen != AppScreen.Likes && currentScreen != AppScreen.Chat &&
                     currentScreen != AppScreen.Report && newMatch == null && !adVisible &&
                     (currentScreen != AppScreen.Profile || profilePage == ProfilePage.Home)
 
@@ -414,7 +416,9 @@ fun App(
 
             Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().background(Burgundy)) {
-            Box(Modifier.weight(1f).fillMaxWidth().then(
+            Box(Modifier.weight(1f).fillMaxWidth()
+                .pageEntrance(currentScreen, profilePage, needsAgeCheck, activityLoaded, showGuide, needsNewConsent)
+                .then(
                 if (showNavigation) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
             )) {
             if (member != null && needsAgeCheck) {
@@ -539,13 +543,13 @@ fun App(
                         backHandler = backHandler
                     )
                 }
-                AppScreen.Matches -> {
+                AppScreen.Likes -> {
                     if (signedInUser?.emailVerified == true) {
-                        // Från flikarna går telefonens tillbakaknapp till Upptäck
-                        backHandler(true) { currentScreen = AppScreen.Discover }
-                        MatchesScreen(
-                            conversations = conversations,
+                        val backToMatches = { currentScreen = AppScreen.Matches }
+                        backHandler(true, backToMatches)
+                        LikesScreen(
                             likes = likes,
+                            onBack = backToMatches,
                             onAnswerLike = { person, goal ->
                                 // Blir det en matchning med en medlem kommer den via KeepMembersUpdated
                                 discoveryStore.answer(person, goal)?.let {
@@ -553,6 +557,21 @@ fun App(
                                     newMatch = it
                                 }
                             },
+                            onDiscover = { currentScreen = AppScreen.Discover },
+                            onBlock = { block(it.profile) },
+                            onReport = { openReport(it.profile) }
+                        )
+                    } else LaunchedEffect(Unit) { currentScreen = AppScreen.EmailLogin }
+                }
+
+                AppScreen.Matches -> {
+                    if (signedInUser?.emailVerified == true) {
+                        // Från flikarna går telefonens tillbakaknapp till Upptäck
+                        backHandler(true) { currentScreen = AppScreen.Discover }
+                        MatchesScreen(
+                            likesCount = likes.size,
+                            onShowLikes = { currentScreen = AppScreen.Likes },
+                            conversations = conversations,
                             onOpenChat = { openChat(it) },
                             onDiscover = { currentScreen = AppScreen.Discover },
                             onUnmatch = { unmatch(it.profile) },
@@ -595,6 +614,15 @@ fun App(
                                         scope.launch { sendFailed = !memberStore.send(person.id, text) }
                                         true
                                     }
+                                }
+                            },
+                            loadVoice = { note -> note.clip ?: memberStore.loadVoice(person.id, note) },
+                            onVoice = { clip ->
+                                if (person.isExample) {
+                                    chatStore.tryVoice(person.id, clip)
+                                } else {
+                                    sendFailed = false
+                                    scope.launch { sendFailed = !memberStore.send(person.id, VOICE_LABEL, clip) }
                                 }
                             },
                             onRead = {
@@ -642,6 +670,7 @@ fun App(
                 AppScreen.Discover -> {
                     if (signedInUser?.emailVerified == true) {
                         DiscoverScreen(
+                            displayName = ownProfile.saved.displayName,
                             people = people,
                             store = discoveryStore,
                             safety = safetyStore,

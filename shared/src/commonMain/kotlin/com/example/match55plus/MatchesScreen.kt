@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -25,12 +26,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// En rad högst upp med nya matchningar och de som har gillat dig. Meddelandena ligger direkt under.
+// Bara ömsesidiga matchningar, med pågående samtal under de nya paren.
 @Composable
 internal fun MatchesScreen(
     conversations: List<Conversation>,
-    likes: List<Match>,
-    onAnswerLike: (Person, RelationshipGoal?) -> Unit,
+    likesCount: Int,
+    onShowLikes: () -> Unit,
     onOpenChat: (Match) -> Unit,
     onDiscover: () -> Unit,
     onUnmatch: (Match) -> Unit,
@@ -38,7 +39,6 @@ internal fun MatchesScreen(
     onReport: (Match) -> Unit
 ) {
     var selected by remember { mutableStateOf<Match?>(null) }
-    var selectedLike by remember { mutableStateOf<Match?>(null) }
     var unmatchMatch by remember { mutableStateOf<Match?>(null) }
     var safetyMatch by remember { mutableStateOf<Match?>(null) }
 
@@ -52,28 +52,33 @@ internal fun MatchesScreen(
             .padding(vertical = 20.dp)
     ) {
         Column(Modifier.padding(horizontal = 20.dp)) {
-            Text("Matchningar", color = RoseGold, fontSize = 28.sp, fontFamily = FontFamily.Serif)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Matchningar", modifier = Modifier.weight(1f), color = RoseGold,
+                    fontSize = 28.sp, lineHeight = 35.sp, fontFamily = FontFamily.Serif)
+                LikesButton(likesCount, onShowLikes)
+            }
             Spacer(Modifier.height(4.dp))
-            if (conversations.any { it.match.profile.isExample } || likes.any { it.profile.isExample }) {
+            if (conversations.any { it.match.profile.isExample }) {
                 Text(
                     "Exempelpersonerna är märkta. Inget skickas till dem.",
                     color = DustyRose, fontSize = 15.sp
                 )
             }
             Spacer(Modifier.height(22.dp))
-            SectionTitle(if (likes.isEmpty()) "Nya matchningar" else "Nya matchningar och gillningar")
-            if (newMatches.isEmpty() && likes.isEmpty()) {
+            SectionTitle("Nya matchningar")
+            if (newMatches.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
                     if (conversations.isEmpty()) {
-                        "Inga matchningar än. När du och någon annan har valt varandra i Upptäck visas personen här."
+                        "Inga matchningar än. När ni har gillat varandra visas er matchning här."
                     } else {
                         "Inga nya matchningar just nu."
                     },
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             }
-            if (conversations.isEmpty() && likes.isEmpty()) {
+            if (conversations.isEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 Button(
                     onClick = onDiscover,
@@ -89,27 +94,23 @@ internal fun MatchesScreen(
             }
         }
 
-        // Matchningarna kommer först i raden och sedan de som har gillat dig. Raden går att dra i sidled.
-        LazyRow(
+        if (newMatches.isNotEmpty()) LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             items(newMatches, key = { it.profile.id }) { match ->
-                RoundPerson(match, label = "Matchning", onClick = { selected = match })
+                RoundPerson(match, onClick = { selected = match })
             }
-            items(likes, key = { "like ${it.profile.id}" }) { like ->
-                RoundPerson(like, label = "Har gillat dig", onClick = { selectedLike = like })
-            }
+
         }
 
-        Column(Modifier.padding(horizontal = 20.dp)) {
+        if (conversations.isNotEmpty()) Column(Modifier.padding(horizontal = 20.dp)) {
             Spacer(Modifier.height(12.dp))
             SectionTitle("Meddelanden")
             if (chats.isEmpty()) {
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    if (conversations.isEmpty()) "Inga samtal ännu."
-                    else "Tryck på en matchning för att skriva ditt första meddelande.",
+                    "Tryck på en matchning för att skriva ditt första meddelande.",
                     color = Cream, fontSize = 17.sp, lineHeight = 25.sp
                 )
             }
@@ -146,21 +147,6 @@ internal fun MatchesScreen(
         )
     }
 
-    selectedLike?.let { like ->
-        LikeDialog(
-            like,
-            onAnswer = { goal ->
-                selectedLike = null
-                onAnswerLike(like.profile, goal)
-            },
-            onSafety = {
-                selectedLike = null
-                safetyMatch = like
-            },
-            onDismiss = { selectedLike = null }
-        )
-    }
-
     unmatchMatch?.let { match ->
         UnmatchDialog(
             match.profile.name,
@@ -188,6 +174,36 @@ internal fun MatchesScreen(
     }
 }
 
+// Räknaren följer samma filtrerade lista som öppnas när man trycker på hjärtat.
+@Composable
+private fun LikesButton(count: Int, onClick: () -> Unit) {
+    val description = when (count) {
+        0 -> "Inga väntande gillningar"
+        1 -> "1 person gillar dig"
+        else -> "$count personer gillar dig"
+    }
+    Box(
+        Modifier.clip(RoundedCornerShape(8.dp))
+            .clickable(role = Role.Button, onClickLabel = "Visa vilka som gillar dig", onClick = onClick)
+            .semantics { contentDescription = description }
+            .sizeIn(minWidth = 58.dp, minHeight = 54.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(Modifier.size(46.dp).background(Bordeaux, CircleShape)
+            .border(1.dp, RoseGold.copy(alpha = 0.55f), CircleShape),
+            contentAlignment = Alignment.Center) {
+            Icon(loveIcon, contentDescription = null, tint = RoseGold, modifier = Modifier.size(26.dp))
+        }
+        if (count > 0) {
+            Text(count.toString(), color = Cream, fontWeight = FontWeight.Bold,
+                fontSize = 14.sp, lineHeight = 18.sp,
+                modifier = Modifier.align(Alignment.TopEnd).clearAndSetSemantics { }
+                    .background(Color(0xFFA42B51), CircleShape).border(1.dp, DustyRose, CircleShape)
+                    .padding(horizontal = 7.dp, vertical = 2.dp))
+        }
+    }
+}
+
 // Rubrik för en del av sidan
 @Composable
 private fun SectionTitle(text: String) {
@@ -196,7 +212,7 @@ private fun SectionTitle(text: String) {
 
 // Visar någon som har gillat dig. Har personen valt både vänskap och kärlek får du välja vad du vill.
 @Composable
-private fun LikeDialog(
+internal fun LikeDialog(
     like: Match,
     onAnswer: (RelationshipGoal?) -> Unit,
     onSafety: () -> Unit,
@@ -221,17 +237,15 @@ private fun LikeDialog(
         text = { Text("Vad vill du visa intresse för?", color = Cream, fontSize = 17.sp) },
         confirmButton = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                GoldButton("Vänskap") { onAnswer(RelationshipGoal.Friendship) }
-                GoldButton("Kärlek") { onAnswer(RelationshipGoal.Love) }
-                GoldButton("Båda") { onAnswer(RelationshipGoal.Both) }
+                InterestChoices { onAnswer(it) }
             }
         }
     )
 }
 
-// Rund bild med symbolen för vänskap, kärlek eller båda. label säger om det är en matchning eller en gillning.
+// Rund bild med symbolen för vänskap, kärlek eller båda.
 @Composable
-private fun RoundPerson(match: Match, label: String, onClick: () -> Unit) {
+private fun RoundPerson(match: Match, onClick: () -> Unit) {
     val isLove = match.goal == RelationshipGoal.Love
     Column(
         Modifier.clip(RoundedCornerShape(16.dp))
@@ -260,31 +274,31 @@ private fun RoundPerson(match: Match, label: String, onClick: () -> Unit) {
             }
         }
         Text(match.profile.name, color = Cream, fontSize = 17.sp)
-        Text(label, color = RoseGold, fontSize = 15.sp)
+        Text(if (match.goal == RelationshipGoal.Both) "Båda" else match.goal.label, color = RoseGold, fontSize = 15.sp)
         if (match.profile.isExample) Text("Exempel", color = DustyRose, fontSize = 15.sp)
     }
 }
 
 // Symbolen för vänskap, kärlek eller båda bredvid varandra
 @Composable
-private fun GoalIcons(goal: RelationshipGoal, modifier: Modifier = Modifier) {
+internal fun GoalIcons(goal: RelationshipGoal, modifier: Modifier = Modifier) {
     Row(
         modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (goal != RelationshipGoal.Love) {
-            Icon(friendshipIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(friendshipIcon, contentDescription = null, modifier = Modifier.size(23.dp))
         }
         if (goal != RelationshipGoal.Friendship) {
-            Icon(loveIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(loveIcon, contentDescription = null, modifier = Modifier.size(22.dp))
         }
     }
 }
 
 // Visar vänskap, kärlek eller båda med text, symbol och färg
 @Composable
-private fun GoalBadge(goal: RelationshipGoal) {
+internal fun GoalBadge(goal: RelationshipGoal) {
     val isLove = goal == RelationshipGoal.Love
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -333,6 +347,7 @@ internal fun MatchProfileDialog(
                 ) { index ->
                     PersonPhoto(profile, "Bild ${index + 1} av ${profile.name}", Modifier.fillMaxSize(), index)
                 }
+                VerificationNote(profile)
                 if (profile.place.isNotEmpty()) Text(profile.place, color = Cream, fontSize = 17.sp)
                 if (onLikeBack != null) Text("Har gillat dig för", color = Cream, fontSize = 17.sp)
                 GoalBadge(match.goal)

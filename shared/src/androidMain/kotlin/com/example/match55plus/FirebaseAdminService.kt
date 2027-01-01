@@ -1,6 +1,10 @@
 package com.example.match55plus
 
 import com.google.firebase.Timestamp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.AggregateSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,17 +21,41 @@ class FirebaseAdminService : AdminService {
     private fun reportDoc(report: MemberReport) = database.collection("reports").document(report.id)
     private fun suspendedDoc(report: MemberReport) = database.collection("suspended").document(report.aboutId)
 
+    override suspend fun overview(): AdminOverview = firebaseCall {
+        val uid = checkNotNull(FirebaseAuth.getInstance().currentUser).uid
+        val admin = database.collection("admins").document(uid).get(Source.SERVER).await()
+        check(admin.exists())
+        val stats = admin.instant("statistics.updated")?.let { time ->
+            AdminStatistics(
+                admin.getLong("statistics.accounts") ?: return@let null,
+                admin.getLong("statistics.love") ?: return@let null,
+                admin.getLong("statistics.friendship") ?: return@let null,
+                admin.getLong("statistics.both") ?: return@let null, time
+            )
+        }
+        coroutineScope {
+            suspend fun Query.total() = count().get(AggregateSource.SERVER).await().count
+            val waiting = async { database.collection("approvals").whereEqualTo("status", "waiting").total() }
+            val reports = async { database.collection("reports").whereEqualTo("status", "new").total() }
+            val suspended = async { database.collection("suspended").total() }
+            AdminOverview(waiting.await(), reports.await(), suspended.await(), stats)
+        }
+    }
+
     override suspend fun loadWaitingProfiles(): List<Person> = firebaseCall(30_000) {
-        database.collection("approvals").whereEqualTo("status", "waiting").limit(50)
+        database.collection("approvals").whereEqualTo("status", "waiting")
             .get(Source.SERVER).await().documents.sortedBy { it.instant("createdAt") }
-            .mapNotNull { toPerson(database.collection("members").document(it.id).get(Source.SERVER).await()) }
+            .asSequence().take(50).toList().mapNotNull { toPerson(database.collection("members").document(it.id).get(Source.SERVER).await()) }
     }
 
     // Svaret och profilen ändras på en gång, så att en godkänd profil alltid syns
     override suspend fun reviewProfile(memberId: String, approved: Boolean) = firebaseCall {
         database.runTransaction { transaction ->
+            val approval = database.collection("approvals").document(memberId)
+            check(transaction.get(approval).getString("status") == "waiting")
+            check(!transaction.get(database.collection("suspended").document(memberId)).exists())
             transaction.update(
-                database.collection("approvals").document(memberId),
+                approval,
                 mapOf("status" to if (approved) "approved" else "denied", "handledAt" to FieldValue.serverTimestamp())
             )
             if (approved) transaction.update(database.collection("members").document(memberId), "visible", true)
@@ -45,8 +73,11 @@ class FirebaseAdminService : AdminService {
 
     override suspend fun loadReports(): List<MemberReport> = firebaseCall(30_000) {
         deleteOldReports()
-        database.collection("reports").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
-            .get(Source.SERVER).await().documents.mapNotNull { toReport(it) }
+        val reports = database.collection("reports")
+        val active = reports.whereIn("status", listOf("new", "suspended")).get(Source.SERVER).await()
+        val recent = reports.orderBy("createdAt", Query.Direction.DESCENDING).limit(100).get(Source.SERVER).await()
+        (recent.documents + active.documents).distinctBy { it.id }.mapNotNull { toReport(it) }
+            .sortedByDescending { it.createdAt }
     }
 
     // Anmälningar sparas i högst ett år. De som hör till en avstängning behövs så länge den gäller.
@@ -85,6 +116,11 @@ class FirebaseAdminService : AdminService {
     // Ändrar anmälan och det som hör till på en gång
     private suspend fun handle(report: MemberReport, status: String, change: (Transaction) -> Unit = {}) = firebaseCall {
         database.runTransaction { transaction ->
+            val current = transaction.get(reportDoc(report))
+            val reopening = report.status == ReportStatus.Suspended
+            check(current.getString("status") == if (reopening) "suspended" else "new")
+            check(current.getString("about") == report.aboutId)
+            if (status == "suspended") check(!transaction.get(suspendedDoc(report)).exists())
             change(transaction)
             transaction.update(
                 reportDoc(report), mapOf("status" to status, "handledAt" to FieldValue.serverTimestamp())

@@ -229,11 +229,12 @@ test('only the two members can find and read their match', async () => {
   await assertFails(getDocs(collection(db('cia'), 'matches')));
   await assertFails(getDocs(query(collection(db('cia'), 'matches'), where('members', 'array-contains', 'anna'))));
 });
-const send = (store, matchId, from, text, changes = {}) => {
+const send = (store, matchId, from, text, changes = {}, consecutive = 1) => {
   const batch = writeBatch(store);
-  batch.set(doc(collection(store, `matches/${matchId}/messages`)), { from, text, sentAt: serverTimestamp(), ...changes });
+  const message = doc(collection(store, `matches/${matchId}/messages`));
+  batch.set(message, { from, text, sentAt: serverTimestamp(), ...changes });
   batch.update(doc(store, `matches/${matchId}`), {
-    lastAt: serverTimestamp(), lastFrom: from, lastText: text.slice(0, 200), [`readAt.${from}`]: serverTimestamp()
+    lastMessageId: message.id, consecutive, lastAt: serverTimestamp(), lastFrom: from, lastText: text.slice(0, 200), [`readAt.${from}`]: serverTimestamp()
   });
   return batch.commit();
 };
@@ -478,4 +479,109 @@ test('a member who leaves can remove everything of their own', async () => {
     'memberPhotos/anna/photos/0', 'members/anna', 'consents/anna', 'birthDates/anna']) {
     await assertSucceeds(deleteDoc(doc(mine, path)));
   }
+});
+
+test('admin statistics exclude closed matches and expose only counts to the administrator', async () => {
+  const { publishStatistics } = await import('./admin-statistics.mjs');
+  const { getCountFromServer } = await import('firebase/firestore');
+  await seed(store => setDoc(doc(store, 'admins/jennifer'), { existing: true }));
+  await seedMatch('a','b');
+  await seedMatch('a','c',{goal:'Both'});
+  await seedMatch('b','c',{goal:'Both',closedBy:'b'});
+  const store = {async post(path, data) {
+    const response = await fetch('http://' + process.env.FIRESTORE_EMULATOR_HOST + path, {
+      method:'POST', headers:{authorization:'Bearer owner','content-type':'application/json'}, body:JSON.stringify(data)
+    });
+    const body = await response.json();
+    assert.ok(response.ok,JSON.stringify(body));
+    return {body};
+  }};
+  const identity = {async post(path, request) {
+    assert.equal(request.returnUserInfo,false);
+    return {body:{recordsCount:'3'}};
+  }};
+  await publishStatistics(store,identity,'demo-match55plus-members');
+  const admin = db('jennifer');
+  const result = (await getDoc(doc(admin,'admins/jennifer'))).data();
+  assert.equal(result.existing,true);
+  const {updated,...stats} = result.statistics;
+  assert.ok(updated.toMillis());
+  assert.deepEqual(stats,{accounts:3,love:1,friendship:0,both:1});
+  await assertFails(getDoc(doc(db('a'),'admins/jennifer')));
+  await assertFails(updateDoc(doc(admin,'admins/jennifer'),{statistics:{}}));
+  await assertFails(getDocs(collection(admin,'matches')));
+  for (const path of ['approvals','reports','suspended']) {
+    await assertSucceeds(getCountFromServer(collection(admin,path)));
+    await assertFails(getCountFromServer(collection(db('a'),path)));
+  }
+});
+
+test('only a real reply resets the consecutive message limit', async () => {
+  const max = 10;
+  for (const uid of ['anna','bo']) await seedMember(uid);
+  await seedMatch('anna','bo');
+  const a = db('anna'), b = db('bo'), id = 'anna_bo';
+  const write = n => send(a,id,'anna','Hej',{},n);
+  await assertFails(write(2));
+  await assertSucceeds(write(1));
+  await assertFails(write(1));
+  for(let n=2; n<=max; n++) await assertSucceeds(write(n));
+  await assertSucceeds(updateDoc(doc(b,'matches/anna_bo'), {'readAt.bo':serverTimestamp()}));
+  await assertFails(write(max+1));
+  await assertFails(write(1));
+  await assertFails(updateDoc(doc(a,'matches/anna_bo'), {consecutive:0}));
+  await assertFails(addDoc(collection(a,'matches/anna_bo/messages'),{from:'anna',text:'Fler',sentAt:serverTimestamp()}));
+  await assertSucceeds(send(b,id,'bo','Hej tillbaka'));
+  await assertSucceeds(write(1));
+  assert.equal((await getDocs(collection(a,'matches/anna_bo/messages'))).size,max+2);
+});
+
+test('one preview cannot deliver two messages or a preview without a message', async () => {
+  for (const uid of ['anna','bo']) await seedMember(uid);
+  await seedMatch('anna','bo');
+  const a = db('anna'), match = doc(a,'matches/anna_bo'), messages = collection(match,'messages');
+  const first = doc(messages);
+  const preview = {lastMessageId:first.id, consecutive:1, lastFrom:'anna', lastAt:serverTimestamp(),lastText:'Hej'};
+  await assertFails(updateDoc(match,preview));
+  const batch = writeBatch(a);
+  for (const ref of [first,doc(messages)]) batch.set(ref,{from:'anna',text:'Hej',sentAt:serverTimestamp()});
+  batch.update(match,preview);
+  await assertFails(batch.commit());
+  await assertFails(send(a,'anna_bo','anna','Hej',{from:'bo'}));
+});
+test('a voice message can only be heard by the two members and follows the same limits', async () => {
+  const { Bytes } = await import('firebase/firestore');
+  for (const uid of ['anna', 'bo', 'cia']) await seedMember(uid);
+  await seedMatch('anna', 'bo');
+  const sound = (size = 1000) => ({ sound: Bytes.fromUint8Array(new Uint8Array(size)) });
+  const speak = (uid, consecutive, { seconds = 60, audio = sound(), from = uid } = {}) => {
+    const store = db(uid);
+    const batch = writeBatch(store);
+    const message = doc(collection(store, 'matches/anna_bo/messages'));
+    batch.set(message, { from, text: 'Röstmeddelande', sentAt: serverTimestamp(), ...(seconds === null ? {} : { seconds }) });
+    if (audio) batch.set(doc(store, `matches/anna_bo/audio/${message.id}`), audio);
+    batch.update(doc(store, 'matches/anna_bo'), {
+      lastMessageId: message.id, consecutive, lastAt: serverTimestamp(), lastFrom: uid, lastText: 'Röstmeddelande',
+      [`readAt.${uid}`]: serverTimestamp()
+    });
+    return batch.commit().then(() => message.id);
+  };
+  for (const wrong of [{ seconds: 61 }, { seconds: 0 }, { seconds: '5' }, { seconds: null }, { audio: null },
+    { audio: sound(240001) }, { audio: { sound: 'text' } }, { audio: { ...sound(), extra: 1 } }, { from: 'bo' }]) {
+    await assertFails(speak('anna', 1, wrong));
+  }
+  await assertFails(speak('cia', 1));
+  const id = await assertSucceeds(speak('anna', 1, { audio: sound(240000) }));
+  await assertFails(speak('anna', 1));
+  await assertSucceeds(speak('anna', 2));
+  for (const uid of ['anna', 'bo']) await assertSucceeds(getDoc(doc(db(uid), `matches/anna_bo/audio/${id}`)));
+  await assertFails(getDoc(doc(db('cia'), `matches/anna_bo/audio/${id}`)));
+
+  // Ljudet går inte att byta, lägga till i efterhand eller ta bort så länge matchningen finns
+  await assertFails(setDoc(doc(db('anna'), `matches/anna_bo/audio/${id}`), sound()));
+  await assertFails(setDoc(doc(db('anna'), 'matches/anna_bo/audio/annat'), sound()));
+  await assertFails(deleteDoc(doc(db('anna'), `matches/anna_bo/audio/${id}`)));
+  await assertSucceeds(updateDoc(doc(db('bo'), 'matches/anna_bo'), { closedBy: 'bo' }));
+  await assertFails(getDoc(doc(db('anna'), `matches/anna_bo/audio/${id}`)));
+  await assertSucceeds(deleteDoc(doc(db('bo'), `matches/anna_bo/audio/${id}`)));
 });

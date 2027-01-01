@@ -9,6 +9,39 @@ import kotlin.time.Instant
 class ScamWarningTest {
 
     @Test
+    fun newRiskSignals() {
+        assertEquals(ScamWarning.Money, scamWarningFor("Kan du s w i s h a?"))
+        assertEquals(ScamWarning.Money, scamWarningFor("Swi\u200Bsha mig"))
+        assertEquals(ScamWarning.Codes, scamWarningFor("Använd Bank-ID"))
+        assertEquals(ScamWarning.Codes, scamWarningFor("Vad är din sms-kod?"))
+        assertEquals(ScamWarning.Link, scamWarningFor("Gå till bit.ly/test"))
+        assertEquals(ScamWarning.OtherApp, scamWarningFor("Skriv på Whats App"))
+    }
+
+    @Test
+    fun onlyAReplyRestartsSending() {
+        val mine = ChatMessage("Hej", Instant.fromEpochSeconds(1))
+        val reply = mine.copy(fromMe = false)
+        val sent = listOf(mine, mine, mine.copy(pending = true))
+        assertEquals(0, unanswered(emptyList()))
+        assertEquals(3, unanswered(sent))
+        assertTrue(unanswered(sent) < MAX_UNANSWERED)
+        assertEquals(MAX_UNANSWERED, unanswered(List(MAX_UNANSWERED + 2) { mine }))
+        assertEquals(0, unanswered(sent + reply))
+        assertEquals(1, unanswered(sent + reply + mine))
+    }
+
+    @Test
+    fun onlyRealApprovedProfilesGetABadge() {
+        val example = exampleProfiles.first().copy(approvedWithVerifiedEmail = true)
+        val person = example.copy(example = null)
+        assertTrue(person.showEmailBadge)
+        assertTrue(!example.showEmailBadge)
+        assertTrue(!person.copy(age = 0).showEmailBadge)
+        assertTrue(!person.copy(approvedWithVerifiedEmail = false).showEmailBadge)
+    }
+
+    @Test
     fun asksForMoney() {
         listOf(
             "Kan du swisha 2000 kr så länge?",

@@ -1,6 +1,7 @@
 package com.example.match55plus
 
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
@@ -26,9 +27,6 @@ private const val PAGE_SIZE = 50L
 
 // Så många av de senaste meddelandena visas i ett samtal
 private const val MAX_SHOWN_MESSAGES = 200L
-
-// Så många som har gillat dig visas samtidigt
-private const val MAX_SHOWN_LIKES = 50L
 
 // Så lång är förhandsvisningen i listan med samtal
 private const val PREVIEW_LENGTH = 200
@@ -268,7 +266,7 @@ class FirebaseMemberService : MemberService {
     }
 
     override fun likes(userId: String): Flow<List<MemberLike>> = callbackFlow {
-        val registration = likesTo(userId).orderBy("createdAt", Query.Direction.DESCENDING).limit(MAX_SHOWN_LIKES)
+        val registration = likesTo(userId).orderBy("createdAt", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
                     close(error)
@@ -298,17 +296,31 @@ class FirebaseMemberService : MemberService {
         awaitClose { registration.remove() }
     }
 
-    // Meddelandet och förhandsvisningen sparas tillsammans. Utan nät skickas de när nätet är tillbaka.
-    override suspend fun send(userId: String, memberId: String, text: String) {
+    // Meddelandet, ljudet och förhandsvisningen sparas tillsammans. Utan nät skickas de när nätet är tillbaka.
+    override suspend fun send(userId: String, memberId: String, text: String, consecutive: Int, voice: VoiceClip?) {
         val match = matchDoc(userId, memberId)
         val now = FieldValue.serverTimestamp()
-        database.batch()
-            .set(match.collection("messages").document(), mapOf("from" to userId, "text" to text, "sentAt" to now))
+        val message = match.collection("messages").document()
+        val body = mutableMapOf<String, Any>("from" to userId, "text" to text, "sentAt" to now)
+        val batch = database.batch()
+        if (voice != null) {
+            body["seconds"] = voice.seconds
+            batch.set(match.collection("audio").document(message.id), mapOf("sound" to Blob.fromBytes(voice.bytes)))
+        }
+        batch.set(message, body)
             .update(
                 match,
-                mapOf("lastAt" to now, "lastFrom" to userId, "lastText" to previewOf(text), "readAt.$userId" to now)
+                mapOf(
+                    "lastAt" to now, "lastFrom" to userId, "lastText" to previewOf(text), "readAt.$userId" to now,
+                    "lastMessageId" to message.id, "consecutive" to consecutive
+                )
             )
             .commit().await()
+    }
+
+    override suspend fun loadVoice(userId: String, memberId: String, note: VoiceNote): VoiceClip? = firebaseCall(30_000) {
+        matchDoc(userId, memberId).collection("audio").document(note.id).get().await().getBlob("sound")
+            ?.toBytes()?.takeIf { it.size in 1..MAX_VOICE_BYTES }?.let { VoiceClip(it, note.seconds) }
     }
 
     override suspend fun markAsRead(userId: String, memberId: String) {
@@ -376,7 +388,9 @@ class FirebaseMemberService : MemberService {
             val closedBy = nullIfDenied { match.get(Source.SERVER).await().getString("closedBy") }
             if (closedBy != userId) return
         }
-        deleteAll(match.collection("messages"))
+        deleteAll(match.collection("messages")) { transaction, message ->
+            if (message.contains("seconds")) transaction.delete(match.collection("audio").document(message.id))
+        }
         write { it.delete(match) }
     }
 
@@ -409,7 +423,8 @@ class FirebaseMemberService : MemberService {
             text = doc.getString("text") ?: return null,
             sentAt = doc.instant("sentAt") ?: return null,
             fromMe = doc.getString("from") == userId,
-            pending = doc.metadata.hasPendingWrites()
+            pending = doc.metadata.hasPendingWrites(),
+            voice = doc.getLong("seconds")?.toInt()?.takeIf { it in 1..MAX_VOICE_SECONDS }?.let { VoiceNote(doc.id, it) }
         )
     }
 
@@ -447,6 +462,7 @@ internal fun toPerson(doc: DocumentSnapshot): Person? {
         gender = Gender.entries.find { it.name == doc.getString("gender") } ?: return null,
         county = doc.getString("county").orEmpty(),
         photoIds = (doc.get("photoIds") as? List<*>).orEmpty().filterIsInstance<String>(),
-        thumb = doc.getString("thumb").orEmpty()
+        thumb = doc.getString("thumb").orEmpty(),
+        approvedWithVerifiedEmail = doc.getBoolean("visible") == true && !doc.metadata.hasPendingWrites()
     )
 }

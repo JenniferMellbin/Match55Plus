@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
@@ -114,8 +116,11 @@ internal class MemberStore(private val service: MemberService?, private val user
 
     // De som har gillat dig, den senaste först. Den som döljer sin profil visas inte.
     val likes: List<Match>
-        get() = receivedLikes.filter { it.memberId !in blockedBy && it.memberId !in matchedIds }
-            .mapNotNull { like -> likeProfiles[like.memberId]?.let { Match(it, like.goal) } }
+        get() {
+            val hidden = blockedBy + matchedIds
+            return receivedLikes.filterNot { it.memberId in hidden }
+                .mapNotNull { like -> likeProfiles[like.memberId]?.let { Match(it, like.goal) } }
+        }
 
     // Har personen blockerat dig? Appen döljer det utan att berätta varför.
     fun isBlockedBy(memberId: String): Boolean = memberId in blockedBy
@@ -267,11 +272,18 @@ internal class MemberStore(private val service: MemberService?, private val user
         launch {
             retrying {
                 service.likes(userId).conflate().collect { current ->
-                    current.filter { it.memberId !in likeProfiles && it.memberId !in blockedBy }.forEach { like ->
-                        val person = loadedPeople.find { it.id == like.memberId } ?: service.loadMember(like.memberId)
-                        if (person != null) likeProfiles[like.memberId] = person
-                    }
                     receivedLikes = current.sortedByDescending { it.createdAt }
+                    // Hämta några profiler åt gången även när många har gillat samtidigt.
+                    val waiting = current.map { it.memberId }.toSet()
+                    likeProfiles.keys.toList().filterNot { it in waiting }.forEach { likeProfiles.remove(it) }
+                    val missing = waiting - likeProfiles.keys - blockedBy - matchedIds
+                    for (ids in missing.chunked(6)) {
+                        coroutineScope {
+                            ids.map { id ->
+                                async { loadedPeople.find { it.id == id } ?: service.loadMember(id) }
+                            }.awaitAll().filterNotNull().forEach { likeProfiles[it.id] = it }
+                        }
+                    }
                 }
             }
         }
@@ -306,13 +318,26 @@ internal class MemberStore(private val service: MemberService?, private val user
     }
 
     // Skickar ett meddelande och svarar om det gick
-    suspend fun send(memberId: String, text: String): Boolean = try {
-        checkNotNull(service).send(userId, memberId, text.trim().take(MAX_MESSAGE_LENGTH))
-        true
+    suspend fun send(memberId: String, text: String, voice: VoiceClip? = null): Boolean = try {
+        val previous = unanswered(messagesWith(memberId))
+        val body = if (voice == null) text.trim().take(MAX_MESSAGE_LENGTH) else VOICE_LABEL
+        if (previous >= MAX_UNANSWERED || body.isBlank()) false else {
+            checkNotNull(service).send(userId, memberId, body, previous + 1, voice)
+            true
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
         false
+    }
+
+    // Hämtar ljudet i ett röstmeddelande. Svarar med null om det inte gick.
+    suspend fun loadVoice(memberId: String, note: VoiceNote): VoiceClip? = try {
+        service?.loadVoice(userId, memberId, note)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     // Sparar att matchningen är öppnad, men bara om något är nytt

@@ -58,8 +58,9 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Profil: namn, om du är kvinna, man eller annat, ort, län, presentation, intressen, bilder och " +
                     "om du söker kärlek eller vänskap.\n" +
                     "Sökning: vem du vill träffa, ålder och avstånd.\n" +
-                    "Användning: dina val i Upptäck, matchningar, meddelanden, blockeringar och anmälningar.\n" +
-                    "Samtycke: när du sa ja och till vilken version av villkoren.",
+                    "Användning: dina val i Upptäck, matchningar, meddelanden, röstmeddelanden, blockeringar och anmälningar.\n" +
+                    "Samtycke: när du sa ja och till vilken version av villkoren.\n" +
+                    "Mikrofonen används bara när du själv spelar in ett röstmeddelande.",
             "Utkast och sökval" to
                     "När du sparar uppgifter i Om mig eller ändrar dina sökval kan de sparas på ditt konto redan " +
                     "innan du visar profilen. Bilder i utkastet finns på telefonen. När du skickar in profilen " +
@@ -129,6 +130,12 @@ internal enum class LegalText(val title: String, val sections: List<Pair<String,
                     "Skriv i appen tills du känner dig trygg.\n" +
                     "Träffas på en allmän plats första gången och berätta för någon vart du ska.\n" +
                     "Lita på magkänslan. Du får alltid säga nej.",
+            "Vad betyder bocken?" to
+                    "E-post verifierad betyder att medlemmen bekräftat sin e-postadress och att profilen " +
+                    "har godkänts för visning. Identiteten är inte kontrollerad. Profilen kan ha ändrats efter granskningen.",
+            "I chatten" to
+                    "Du kan skicka högst $MAX_UNANSWERED meddelanden i rad till en matchning. När personen svarar kan du skriva igen. " +
+                    "Varningar visas för vissa ord och länkar. Även meddelanden utan varning kan vara bedrägeriförsök.",
             "Om något känns fel" to
                     "Högst upp i samtalet och under Visa mer om i Upptäck kan du blockera och " +
                     "anmäla. Den andra får inte veta vem som har anmält. Ring 112 om det är akut och 114 14 till " +

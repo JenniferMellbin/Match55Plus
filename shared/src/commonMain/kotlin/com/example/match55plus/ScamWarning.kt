@@ -28,14 +28,18 @@ internal enum class ScamWarning(val text: String) {
     OtherApp("Skriv gärna kvar här i appen tills ni har träffats. Då kan du blockera och anmäla om något känns fel.")
 }
 
+// Särskrivna namn och kortlänkar som ofta saknar https i meddelandet.
+private val spacedPayment = Regex("""\bs[ .-]*w[ .-]*i[ .-]*s[ .-]*h(a|ar)?\b""")
+private val shortLink = Regex("""\b(bit\.ly|tinyurl\.com|t\.co|is\.gd|qrco\.de)/\S+""")
+
 private val codeWords = setOf(
     "engångskod", "engångskoden", "pinkod", "pinkoden", "säkerhetskod", "säkerhetskoden", "verifieringskod",
     "verifieringskoden", "lösenord", "lösenordet", "kortnummer", "kortnumret", "personnummer", "personnumret",
-    "cvc", "cvv", "password", "legitimera"
+    "smskod", "smskoden", "bankdosa", "bankdosan", "lösenkod", "cvc", "cvv", "password", "legitimera"
 )
 private val moneyWords = setOf(
     "swish", "swisha", "swishar", "swishnummer", "kontonummer", "kontonumret", "bankgiro", "plusgiro", "iban",
-    "moneygram", "presentkort", "presentkortet", "bitcoin", "krypto", "kryptovaluta", "crypto", "investera",
+    "paysafecard", "usdt", "ethereum", "moneygram", "presentkort", "presentkortet", "bitcoin", "krypto", "kryptovaluta", "crypto", "investera",
     "investering", "investeringar", "investment", "paypal", "revolut", "forex"
 )
 private val otherAppWords = setOf(
@@ -61,28 +65,29 @@ private fun wordsIn(text: String): List<String> =
 
 // Letar efter ord som är vanliga i bedrägerier. Allt sker i telefonen och inget skickas någonstans.
 internal fun scamWarningFor(text: String): ScamWarning? {
-    val words = wordsIn(text)
-    val lower = text.lowercase()
+    val lower = text.lowercase().filterNot { it in '\u200B'..'\u200D' || it == '\uFEFF' }
+    val words = wordsIn(lower)
 
     // "2000kr" skrivs ofta ihop
     fun hasAmount() = words.any { it in amountWords || (it.first().isDigit() && it.endsWith("kr")) }
     fun has(vararg pair: String) = pair.all { it in words }
 
     return when {
-        words.any { it in codeWords || it.startsWith("bankid") } || has("mobilt", "bank", "id") ||
+        words.any { it in codeWords || it.startsWith("bankid") } || "bank id" in words.zipWithNext { x, y -> "$x $y" } ||
+                ("sms" in words && ("kod" in words || "koden" in words)) ||
                 (words.any { it == "kod" || it == "koden" || it == "code" } &&
                         words.any { it == "skicka" || it == "ge" || it == "läs" || it == "säg" || it == "send" || it == "fick" }) ->
             ScamWarning.Codes
 
-        words.any { it in moneyWords } || has("western", "union") || has("gift", "card") || has("gift", "cards") ||
+        spacedPayment.containsMatchIn(lower) || words.any { it in moneyWords } || has("western", "union") || has("gift", "card") || has("gift", "cards") ||
                 (hasAmount() && words.any { it in askingWords }) ||
                 ("betala" in words && words.any { it in billWords }) ->
             ScamWarning.Money
 
-        "http://" in lower || "https://" in lower || "www." in lower || "t.me/" in lower || "wa.me/" in lower ->
+        shortLink.containsMatchIn(lower) || "http://" in lower || "https://" in lower || "www." in lower || "t.me/" in lower || "wa.me/" in lower ->
             ScamWarning.Link
 
-        words.any { it in otherAppWords } || lower.split(' ', '\n').any { '@' in it && '.' in it.substringAfter('@') } ->
+        has("whats", "app") || words.any { it in otherAppWords } || lower.split(' ', '\n').any { '@' in it && '.' in it.substringAfter('@') } ->
             ScamWarning.OtherApp
 
         else -> null
