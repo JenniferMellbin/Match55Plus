@@ -19,7 +19,9 @@ data class AppFeatures(
 ) {
     companion object {
         // Så som riktiga medlemmar ser appen
-        val Released = AppFeatures(examples = false, testLogin = false, pretendAds = false, providers = emptySet())
+        val Released = AppFeatures(examples = false, testLogin = false, pretendAds = false, providers = setOf(SocialProvider.Google))
+
+        // Betaversionen har även märkta exempelprofiler
         val Beta = Released.copy(examples = true)
     }
 }
