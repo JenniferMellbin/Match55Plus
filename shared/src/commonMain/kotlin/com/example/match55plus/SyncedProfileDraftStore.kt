@@ -16,7 +16,7 @@ class SyncedProfileDraftStore(
     // Hämtar från kontot när det går, annars från telefonen
     override suspend fun loadResult(userId: String): ProfileLoadResult {
         val cached = local.load(userId)
-        // Never replace a newer, unsynced local edit with an older server copy.
+        // En nyare ändring på telefonen får aldrig ersättas av en äldre från kontot
         if (cached?.pendingSync == true) return ProfileLoadResult(cached, ProfileSyncStatus.LocalOnly)
         return try {
             val cloud = remote.load(userId)

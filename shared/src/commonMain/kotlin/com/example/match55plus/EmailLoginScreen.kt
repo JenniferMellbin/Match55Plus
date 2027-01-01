@@ -486,6 +486,7 @@ fun EmailLoginScreen(
     }
 }
 
+// Lösenordet stämmer, men e-postadressen är inte bekräftad än
 internal class EmailNotVerifiedException : Exception()
 
 // En misslyckad kontroll får aldrig lämna en godkänd inloggning i appen.
@@ -508,8 +509,10 @@ internal suspend fun loginWithVerifiedEmail(
     }
 }
 
+// Texten är inte en riktig e-postadress
 internal class InvalidResetAddress : Exception()
 
+// Kontrollerar adressen och skickar ett mejl för att byta lösenord
 internal suspend fun requestResetLink(auth: AuthService?, address: String) {
     val email = address.trim()
     if (!Regex("""[^\s@]+@[^\s@]+\.[^\s@]+""").matches(email)) throw InvalidResetAddress()

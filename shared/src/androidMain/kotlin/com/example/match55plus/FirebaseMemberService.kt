@@ -38,12 +38,24 @@ class FirebaseMemberService : MemberService {
 
     // Var allt ligger i databasen
     private fun memberDoc(id: String) = database.collection("members").document(id)
+
+    // En av bilderna i profilen. slot är platsen: 0, 1 eller 2.
     private fun photoDoc(id: String, slot: Int) =
         database.collection("memberPhotos").document(id).collection("photos").document("$slot")
+
+    // Samtycket till att visa profilen
     private fun consentDoc(id: String) = database.collection("consents").document(id)
+
+    // Granskningen av profilen: väntar, godkänd eller nekad
     private fun reviewDoc(id: String) = database.collection("approvals").document(id)
+
+    // De som användaren har gillat
     private fun likesFrom(id: String) = database.collection("likes").document(id).collection("sent")
+
+    // De som har gillat användaren
     private fun likesTo(id: String) = database.collection("likedBy").document(id).collection("from")
+
+    // De som har blockerat användaren
     private fun blocksFor(viewer: String) = database.collection("hidden").document(viewer).collection("from")
 
     // Två medlemmar har alltid samma matchning, oavsett vem som valde först
@@ -58,6 +70,7 @@ class FirebaseMemberService : MemberService {
         }.await()
     }
 
+    // Hämtar allt om den egna medlemmen vid inloggningen. Alla fem frågorna ställs samtidigt med async.
     override suspend fun loadStatus(userId: String): MemberStatus = firebaseCall {
         coroutineScope {
             val own = async { memberDoc(userId).get().await() }
@@ -76,6 +89,7 @@ class FirebaseMemberService : MemberService {
         }
     }
 
+    // Sparar att medlemmen har sagt ja, med version och tid
     override suspend fun saveConsent(userId: String) = firebaseCall {
         write {
             it.set(
@@ -85,6 +99,7 @@ class FirebaseMemberService : MemberService {
         }
     }
 
+    // Sparar profilen som andra ser. Bara bilder som har ändrats skickas.
     override suspend fun publish(
         userId: String,
         profile: Person,
@@ -123,12 +138,14 @@ class FirebaseMemberService : MemberService {
         profile.copy(thumb = thumb)
     }
 
+    // Ställer profilen i kö för godkännande
     override suspend fun requestReview(userId: String) = firebaseCall {
         write {
             it.set(reviewDoc(userId), mapOf("status" to "waiting", "createdAt" to FieldValue.serverTimestamp()))
         }
     }
 
+    // Lyssnar på granskningen, så att appen märker direkt när profilen är godkänd
     override fun review(userId: String): Flow<ReviewStatus> = callbackFlow {
         val registration = reviewDoc(userId).addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -140,6 +157,7 @@ class FirebaseMemberService : MemberService {
         awaitClose { registration.remove() }
     }
 
+    // Gör om texten i databasen till ett av appens lägen
     private fun toReview(doc: DocumentSnapshot): ReviewStatus = when (doc.getString("status")) {
         "waiting" -> ReviewStatus.Waiting
         "approved" -> ReviewStatus.Approved
@@ -156,6 +174,7 @@ class FirebaseMemberService : MemberService {
         if (!sent) throw IOException("Synpunkten kunde inte skickas")
     }
 
+    // Tar bort allt som andra kan se: profil, bilder, matchningar och gillningar. Kontot finns kvar.
     override suspend fun leave(userId: String) = firebaseCall(120_000) {
         // Profilen försvinner först, så att ingen ny kan se den
         write { transaction ->
@@ -172,6 +191,7 @@ class FirebaseMemberService : MemberService {
         }
     }
 
+    // Hämtar en sida med synliga medlemmar. after är den sista från förra sidan.
     override suspend fun loadMembers(after: String?): MemberPage = firebaseCall {
         val visible = database.collection("members").whereEqualTo("visible", true)
             .orderBy(FieldPath.documentId()).limit(PAGE_SIZE)
@@ -189,10 +209,12 @@ class FirebaseMemberService : MemberService {
         nullIfDenied { toPerson(memberDoc(memberId).get().await()) }
     }
 
+    // Hämtar en bild som text, eller null om den inte finns eller inte får visas
     override suspend fun loadPhoto(memberId: String, slot: Int): String? = firebaseCall(30_000) {
         nullIfDenied { photoDoc(memberId, slot).get().await().getString("image") }
     }
 
+    // Sparar valet i Upptäck. goal är null när man hoppar över personen.
     override suspend fun choose(userId: String, memberId: String, goal: RelationshipGoal?) = firebaseCall<Unit>(30_000) {
         val like = likesFrom(userId).document(memberId)
         if (goal == null) {
@@ -244,6 +266,7 @@ class FirebaseMemberService : MemberService {
         }
     }
 
+    // Lyssnar på matchningarna och skickar en ny lista varje gång något ändras
     override fun matches(userId: String): Flow<List<MemberMatch>> = callbackFlow {
         var checkedLeftovers = false
         val registration = database.collection("matches").whereArrayContains("members", userId)
@@ -265,6 +288,7 @@ class FirebaseMemberService : MemberService {
         awaitClose { registration.remove() }
     }
 
+    // Lyssnar på de som har gillat användaren, den senaste först
     override fun likes(userId: String): Flow<List<MemberLike>> = callbackFlow {
         val registration = likesTo(userId).orderBy("createdAt", Query.Direction.DESCENDING)
             .addSnapshotListener { snapshot, error ->
@@ -283,6 +307,7 @@ class FirebaseMemberService : MemberService {
         awaitClose { registration.remove() }
     }
 
+    // Lyssnar på meddelandena i ett samtal. Ett meddelande syns direkt, även innan det har kommit fram.
     override fun messages(userId: String, memberId: String): Flow<List<ChatMessage>> = callbackFlow {
         val registration = matchDoc(userId, memberId).collection("messages")
             .orderBy("sentAt").limitToLast(MAX_SHOWN_MESSAGES)
@@ -318,15 +343,18 @@ class FirebaseMemberService : MemberService {
             .commit().await()
     }
 
+    // Hämtar ljudet i ett röstmeddelande när någon trycker på Lyssna
     override suspend fun loadVoice(userId: String, memberId: String, note: VoiceNote): VoiceClip? = firebaseCall(30_000) {
         matchDoc(userId, memberId).collection("audio").document(note.id).get().await().getBlob("sound")
             ?.toBytes()?.takeIf { it.size in 1..MAX_VOICE_BYTES }?.let { VoiceClip(it, note.seconds) }
     }
 
+    // Sparar när användaren senast läste samtalet
     override suspend fun markAsRead(userId: String, memberId: String) {
         matchDoc(userId, memberId).update("readAt.$userId", FieldValue.serverTimestamp()).await()
     }
 
+    // Avslutar matchningen och tar bort gillningarna åt båda hållen
     override suspend fun unmatch(userId: String, memberId: String) = firebaseCall(60_000) {
         closeMatch(userId, matchDoc(userId, memberId))
         write {
@@ -336,6 +364,7 @@ class FirebaseMemberService : MemberService {
         }
     }
 
+    // Lyssnar på vilka som har blockerat användaren, så att de kan döljas
     override fun blockedBy(userId: String): Flow<Set<String>> = callbackFlow {
         val registration = blocksFor(userId).addSnapshotListener { snapshot, error ->
             if (error != null) {
@@ -356,6 +385,7 @@ class FirebaseMemberService : MemberService {
         write { it.delete(likesTo(memberId).document(userId)) }
     }
 
+    // Tar bort blockeringen
     override suspend fun unblock(userId: String, memberId: String) = firebaseCall {
         write { it.delete(blocksFor(memberId).document(userId)) }
     }
@@ -418,6 +448,7 @@ class FirebaseMemberService : MemberService {
         return if (preview.last().isHighSurrogate()) preview.dropLast(1) else preview
     }
 
+    // Gör om ett dokument till ett meddelande, eller null om text eller tid saknas
     private fun toMessage(doc: DocumentSnapshot, userId: String): ChatMessage? {
         return ChatMessage(
             text = doc.getString("text") ?: return null,

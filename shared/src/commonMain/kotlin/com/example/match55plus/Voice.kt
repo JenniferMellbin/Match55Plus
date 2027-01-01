@@ -31,9 +31,17 @@ interface VoiceSession {
     val draft: VoiceClip?
     val playing: VoiceClip?
     val error: String?
+
+    // Börjar spela in
     fun record()
+
+    // Avslutar inspelningen
     fun stop()
+
+    // Slänger inspelningen
     fun discard()
+
+    // Spelar upp eller stoppar ett ljud
     fun toggle(clip: VoiceClip)
 }
 

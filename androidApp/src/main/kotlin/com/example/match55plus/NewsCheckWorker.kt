@@ -69,6 +69,7 @@ internal class NoticeSettings(private val context: Context) {
 // Tittar efter nya matchningar och meddelanden när appen är stängd
 class NewsCheckWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
 
+    // Android kör den här med jämna mellanrum. Är man utloggad eller har notiser avslaget händer inget.
     override suspend fun doWork(): Result {
         FirestoreSetup.configure(applicationContext)
         val settings = NoticeSettings(applicationContext)

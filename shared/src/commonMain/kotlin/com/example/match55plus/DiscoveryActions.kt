@@ -41,6 +41,7 @@ internal val loveIcon = ImageVector.Builder("Love", 32.dp, 32.dp, 24f, 24f).appl
     }
 }.build()
 
+// De två knapparna under bilden i Upptäck: hoppa över och visa intresse
 @Composable
 internal fun DiscoveryActions(onSkip: () -> Unit, onInterest: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(bottom = 56.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

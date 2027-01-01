@@ -10,6 +10,7 @@ enum class RelationshipGoal(val label: String) {
 // Så många bilder får man ha i sin profil. Samma gräns finns i firestore.rules.
 const val MAX_PHOTOS = 3
 
+// Den egna profilen så som man fyller i den under Om mig
 data class ProfileDraft(
     val displayName: String = "",
     val city: String = "",
@@ -64,7 +65,11 @@ interface ProfileDraftStore {
     suspend fun forget(userId: String, photosAreOnAccount: Boolean) = Unit
 }
 
-/** Status shown to the user; a local save is never reported as a cloud save. */
+// Var profilen är sparad. Det som bara finns på telefonen visas aldrig som sparat på kontot.
 enum class ProfileSyncStatus { LocalOnly, CloudSaved }
+
+// Det hämtade utkastet och varifrån det kom
 data class ProfileLoadResult(val draft: ProfileDraft?, val status: ProfileSyncStatus)
+
+// Var utkastet sparades: på kontot eller bara på telefonen
 data class ProfileSaveResult(val status: ProfileSyncStatus)

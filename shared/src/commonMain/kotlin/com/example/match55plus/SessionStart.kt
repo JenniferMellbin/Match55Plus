@@ -11,6 +11,7 @@ class SessionEndedException(cause: Throwable? = null) : Exception(cause)
 
 // Vad som ska visas när appen har startat
 internal sealed interface StartResult {
+    // Inloggningen gäller, så appen kan öppnas direkt
     data class SignedIn(val user: AuthUser) : StartResult
     data object LoginNeeded : StartResult
     data object NoConnection : StartResult

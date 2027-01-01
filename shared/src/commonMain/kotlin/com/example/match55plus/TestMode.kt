@@ -59,15 +59,20 @@ internal fun TestModeApp(
 // En påhittad inloggning
 private class TestAuth(private val onExit: () -> Unit) : AuthService {
     private val user = AuthUser("test", "test@example.com", emailVerified = true)
+
+    // Alla svarar med samma påhittade användare, och inget skickas till Firebase
     override fun getCurrentUser(): AuthUser = user
     override suspend fun reloadUser(): Result<AuthUser> = Result.success(user)
     override suspend fun login(email: String, password: String): Result<AuthUser> = Result.success(user)
     override suspend fun register(email: String, password: String): Result<AuthUser> = Result.success(user)
     override suspend fun sendEmailVerification(): Result<Unit> = Result.success(Unit)
     override suspend fun resetPassword(email: String): Result<Unit> = Result.success(Unit)
+
+    // Att logga ut är detsamma som att lämna testläget
     override fun logout() = onExit()
 }
 
+// Ett påhittat födelsedatum, så att ålderskontrollen går igenom
 private object TestBirthDate : BirthDateStore {
     override suspend fun load(userId: String): LocalDate = LocalDate(1945, 2, 2)
     override suspend fun save(userId: String, birthDate: LocalDate) = Unit
@@ -75,8 +80,10 @@ private object TestBirthDate : BirthDateStore {
 
 // Kopian av uppgifterna i testläget. Kontot går inte att radera här, eftersom det inte finns något riktigt konto.
 private class TestData(private val profile: TestProfile) : AccountDataStore {
+    // Går inte att göra i testläget
     override suspend fun deleteAll(userId: String) = error("Testläget har inget konto")
 
+    // Gör en kopia av den påhittade profilen, så att sidan Mina uppgifter går att prova
     override suspend fun loadAll(userId: String): DataExport {
         val draft = profile.load(userId)
         return DataExport(
@@ -97,6 +104,7 @@ private class TestData(private val profile: TestProfile) : AccountDataStore {
 private class TestProfile : ProfileDraftStore {
     private var draft: ProfileDraft? = null
 
+    // Hämtar profilen. Första gången skapas den.
     override suspend fun load(userId: String): ProfileDraft = draft ?: ProfileDraft(
         displayName = "Mebban",
         city = "Biskop",
@@ -105,6 +113,7 @@ private class TestProfile : ProfileDraftStore {
         goal = RelationshipGoal.Both
     ).also { draft = it }
 
+    // Sparar ändringen i minnet tills testläget stängs
     override suspend fun save(userId: String, draft: ProfileDraft) {
         this.draft = draft
     }
@@ -130,12 +139,14 @@ private class TestActivity : MemberActivityStore {
         )
     )
 
+    // Valen ligger bara i minnet och försvinner när testläget stängs
     override suspend fun load(userId: String): MemberActivity = activity
     override suspend fun save(userId: String, activity: MemberActivity) {
         this.activity = activity
     }
 }
 
+// Ett samtal med Maria som redan har börjat
 private class TestChats : MemberChatStore {
     private var chats = listOf(
         SavedChat(
@@ -151,6 +162,7 @@ private class TestChats : MemberChatStore {
         )
     )
 
+    // Samtalen ligger också bara i minnet
     override suspend fun load(userId: String): List<SavedChat> = chats
     override suspend fun save(userId: String, chats: List<SavedChat>) {
         this.chats = chats
@@ -161,8 +173,11 @@ private class TestChats : MemberChatStore {
 private class TestMembers(admin: Boolean) : MemberService {
     private var status = MemberStatus(admin = admin, review = ReviewStatus.Approved)
 
+    // Svarar med läget som det är just nu i testet
     override suspend fun loadStatus(userId: String): MemberStatus = status
     override suspend fun saveConsent(userId: String) = Unit
+
+    // Visar eller döljer den egna profilen, men bara i testet
     override suspend fun publish(
         userId: String,
         profile: Person,
@@ -174,14 +189,17 @@ private class TestMembers(admin: Boolean) : MemberService {
         return profile
     }
 
+    // Profilen räknas alltid som godkänd i testläget
     override suspend fun requestReview(userId: String) = Unit
     override fun review(userId: String): Flow<ReviewStatus> = flowOf(ReviewStatus.Approved)
     override suspend fun sendFeedback(userId: String, text: String) = Unit
 
+    // Tar bort den visade profilen ur testet
     override suspend fun leave(userId: String) {
         status = status.copy(published = null, visible = false)
     }
 
+    // Det finns inga andra medlemmar i testläget. Därför är listorna tomma och resten gör ingenting.
     override suspend fun loadMembers(after: String?) = MemberPage(emptyList(), last = null)
     override suspend fun loadMember(memberId: String): Person? = null
     override suspend fun loadPhoto(memberId: String, slot: Int): String? = null
@@ -201,6 +219,7 @@ private class TestMembers(admin: Boolean) : MemberService {
 
 // En påhittad anmälan, så att administratörens sida också går att prova
 private class TestAdmin : AdminService {
+    // Räknar det påhittade, så att adminpanelen har något att visa
     override suspend fun overview() = AdminOverview(
         waiting.size.toLong(),
         reports.count { it.status == ReportStatus.New }.toLong(),
@@ -219,6 +238,7 @@ private class TestAdmin : AdminService {
         )
     )
 
+    // Byter läge på anmälan i listan
     private fun change(report: MemberReport, status: ReportStatus) {
         reports = reports.map { if (it.id == report.id) it.copy(status = status) else it }
     }
@@ -226,14 +246,19 @@ private class TestAdmin : AdminService {
     // En exempelperson som väntar på att bli godkänd
     private var waiting = exampleProfiles.take(1)
 
+    // Visar exempelpersonen som väntar
     override suspend fun loadWaitingProfiles(): List<Person> = waiting
+
+    // Tar bort personen ur kön, oavsett om svaret är ja eller nej
     override suspend fun reviewProfile(memberId: String, approved: Boolean) {
         waiting = waiting.filter { it.id != memberId }
     }
 
+    // En påhittad synpunkt att titta på
     override suspend fun loadFeedback(): List<Feedback> =
         listOf(Feedback("Påhittad synpunkt. Lätt att använda, men texten i filtret kunde vara större.", Clock.System.now() - 5.hours))
 
+    // Den påhittade anmälan, och vad som händer med den när man trycker på knapparna
     override suspend fun loadReports(): List<MemberReport> = reports
     override suspend fun closeReport(report: MemberReport) = change(report, ReportStatus.Closed)
     override suspend fun suspendMember(report: MemberReport) = change(report, ReportStatus.Suspended)

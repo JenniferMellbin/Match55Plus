@@ -2,8 +2,13 @@ package com.example.match55plus
 
 import kotlinx.coroutines.CancellationException
 
+// Tjänsterna som koden kan logga in med. AppFeatures.kt bestämmer vilka knappar som visas.
 enum class SocialProvider(val label: String) { Google("Google"), Apple("Apple"), Facebook("Facebook") }
+
+// Ett fel med en text som kan visas för användaren
 class SocialLoginException(message: String) : Exception(message)
+
+// Användaren stängde fönstret själv, så inget fel ska visas
 class SocialLoginCancelledException : Exception()
 
 // Loggar in med vald tjänst och släpper bara in användare med verifierad e-post

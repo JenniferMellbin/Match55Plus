@@ -16,7 +16,10 @@ internal fun safeImage(file: ByteArray): ImageBitmap? {
 
 // Läser bredd och höjd i början av en JPEG-fil utan att öppna bilden. Null om det inte är en JPEG.
 internal fun jpegSize(file: ByteArray): Pair<Int, Int>? {
+    // Ett tecken i filen som ett tal mellan 0 och 255
     fun byte(index: Int): Int = file[index].toInt() and 0xFF
+
+    // Två tecken tillsammans blir ett större tal, till exempel bredden
     fun number(index: Int): Int = byte(index) * 256 + byte(index + 1)
 
     if (file.size < 4 || byte(0) != 0xFF || byte(1) != 0xD8) return null

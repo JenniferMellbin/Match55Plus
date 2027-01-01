@@ -18,9 +18,13 @@ class FirebaseAdminService : AdminService {
 
     private val database get() = FirebaseFirestore.getInstance()
 
+    // Var anmälan ligger i databasen
     private fun reportDoc(report: MemberReport) = database.collection("reports").document(report.id)
+
+    // Var avstängningen av den anmälda personen ligger
     private fun suspendedDoc(report: MemberReport) = database.collection("suspended").document(report.aboutId)
 
+    // Hämtar siffrorna till adminpanelen. De tre räkningarna görs samtidigt, så att det går fortare.
     override suspend fun overview(): AdminOverview = firebaseCall {
         val uid = checkNotNull(FirebaseAuth.getInstance().currentUser).uid
         val admin = database.collection("admins").document(uid).get(Source.SERVER).await()
@@ -34,6 +38,7 @@ class FirebaseAdminService : AdminService {
             )
         }
         coroutineScope {
+            // Låter Firebase räkna, så att inga dokument behöver hämtas
             suspend fun Query.total() = count().get(AggregateSource.SERVER).await().count
             val waiting = async { database.collection("approvals").whereEqualTo("status", "waiting").total() }
             val reports = async { database.collection("reports").whereEqualTo("status", "new").total() }
@@ -42,6 +47,7 @@ class FirebaseAdminService : AdminService {
         }
     }
 
+    // Hämtar profilerna som väntar på godkännande, högst 50 och den äldsta först
     override suspend fun loadWaitingProfiles(): List<Person> = firebaseCall(30_000) {
         database.collection("approvals").whereEqualTo("status", "waiting")
             .get(Source.SERVER).await().documents.sortedBy { it.instant("createdAt") }
@@ -64,6 +70,7 @@ class FirebaseAdminService : AdminService {
         Unit
     }
 
+    // Hämtar de 100 senaste synpunkterna
     override suspend fun loadFeedback(): List<Feedback> = firebaseCall {
         database.collection("feedback").orderBy("createdAt", Query.Direction.DESCENDING).limit(100)
             .get(Source.SERVER).await().documents.mapNotNull {
@@ -71,6 +78,7 @@ class FirebaseAdminService : AdminService {
             }
     }
 
+    // Hämtar de senaste anmälningarna och alla som fortfarande behöver hanteras
     override suspend fun loadReports(): List<MemberReport> = firebaseCall(30_000) {
         deleteOldReports()
         val reports = database.collection("reports")
@@ -91,8 +99,10 @@ class FirebaseAdminService : AdminService {
         batch.commit().await()
     }
 
+    // Markerar anmälan som klar utan att göra något mer
     override suspend fun closeReport(report: MemberReport) = handle(report, "closed")
 
+    // Stänger av personen och tar bort profilen och bilderna, allt på en gång
     override suspend fun suspendMember(report: MemberReport) = handle(report, "suspended") {
         it.set(
             suspendedDoc(report),
@@ -109,6 +119,7 @@ class FirebaseAdminService : AdminService {
         }
     }
 
+    // Öppnar kontot igen
     override suspend fun liftSuspension(report: MemberReport) = handle(report, "closed") {
         it.delete(suspendedDoc(report))
     }
@@ -130,6 +141,7 @@ class FirebaseAdminService : AdminService {
         Unit
     }
 
+    // Gör om ett dokument till en anmälan, eller null om något viktigt saknas
     private fun toReport(doc: DocumentSnapshot): MemberReport? {
         return MemberReport(
             id = doc.id,

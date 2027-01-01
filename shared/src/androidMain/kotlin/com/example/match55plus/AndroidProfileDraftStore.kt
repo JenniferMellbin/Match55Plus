@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
+// Sparar den egna profilen som en fil i appens privata mapp på telefonen
 class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
     // Utkasten ligger privat i appen och tas inte med i Androids molnbackup.
     private val directory = File(context.applicationContext.noBackupFilesDir, "profile_drafts")
@@ -57,6 +58,7 @@ class AndroidProfileDraftStore(context: Context) : ProfileDraftStore {
         fileFor(userId).delete()
     }
 
+    // Tar bort utkastet vid utloggning. Här spelar det ingen roll om bilderna finns på kontot.
     override suspend fun forget(userId: String, photosAreOnAccount: Boolean) {
         delete(userId)
     }

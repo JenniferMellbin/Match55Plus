@@ -23,7 +23,7 @@ import kotlinx.coroutines.tasks.await
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** Provider SDKs collect credentials; only Firebase authenticates the app session. */
+// Inloggning med Google, Apple och Facebook. Tjänsten visar vem man är, och sedan loggar Firebase in i appen.
 class AndroidSocialSignIn(private val activity: ComponentActivity) {
     private val auth get() = FirebaseAuth.getInstance()
     private var facebookCallbacks: CallbackManager? = null
@@ -104,7 +104,7 @@ class AndroidSocialSignIn(private val activity: ComponentActivity) {
         if (appId.isBlank() || clientToken.isBlank()) {
             throw SocialLoginException("Facebook-inloggningen är inte färdigaktiverad ännu. Använd e-post så länge.")
         }
-        // Initialize only on explicit sign-in. No automatic app events or ad ID collection.
+        // Startas först när någon trycker på knappen. Inget om användaren skickas till Facebook i förväg.
         if (!FacebookSdk.isInitialized()) {
             FacebookSdk.setApplicationId(appId)
             FacebookSdk.setClientToken(clientToken)

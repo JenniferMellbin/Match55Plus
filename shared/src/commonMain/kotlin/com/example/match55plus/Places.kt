@@ -132,6 +132,7 @@ internal fun searchPlaces(text: String, county: String? = null): List<Place> {
 
 // Avståndet fågelvägen i kilometer
 internal fun kilometersBetween(a: Place, b: Place): Int {
+    // Gör om grader till radianer, som sinus och cosinus räknar med
     fun radians(degrees: Double) = degrees * PI / 180
     val latitude = sin(radians(b.latitude - a.latitude) / 2).pow(2)
     val longitude = sin(radians(b.longitude - a.longitude) / 2).pow(2)

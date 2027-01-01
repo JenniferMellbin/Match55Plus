@@ -891,7 +891,7 @@ fun LoginScreen(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: SocialLoginCancelledException) {
-                // A dismissed provider window is not a failed login.
+                // Användaren stängde fönstret själv, så det är inget fel
             } catch (error: SocialLoginException) {
                 loginMessage = error.message
             } catch (_: Exception) {

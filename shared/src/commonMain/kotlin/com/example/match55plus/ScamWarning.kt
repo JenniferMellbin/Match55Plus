@@ -70,6 +70,8 @@ internal fun scamWarningFor(text: String): ScamWarning? {
 
     // "2000kr" skrivs ofta ihop
     fun hasAmount() = words.any { it in amountWords || (it.first().isDigit() && it.endsWith("kr")) }
+
+    // Finns alla orden med i meddelandet?
     fun has(vararg pair: String) = pair.all { it in words }
 
     return when {

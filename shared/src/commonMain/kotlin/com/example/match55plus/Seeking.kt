@@ -78,6 +78,8 @@ private const val WHOLE_SWEDEN = LONGEST_DISTANCE + 1
 
 // Gör om reglagets läge till kilometer och tillbaka
 internal fun distanceAt(position: Int): Int = if (position >= WHOLE_SWEDEN) 0 else position * 10
+
+// Gör om kilometer till reglagets läge
 internal fun positionOf(kilometers: Int): Int =
     if (kilometers == 0) WHOLE_SWEDEN else (kilometers / 10).coerceIn(1, LONGEST_DISTANCE)
 

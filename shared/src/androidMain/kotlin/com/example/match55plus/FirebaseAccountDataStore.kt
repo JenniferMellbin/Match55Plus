@@ -21,6 +21,7 @@ class FirebaseAccountDataStore(
 
     private val collections = listOf("privateProfiles", "memberActivity", "memberChats", "birthDates", "accountTerms")
 
+    // Raderar allt om användaren, steg för steg. Går något fel stannar det, så att man kan försöka igen.
     override suspend fun deleteAll(userId: String) {
         require(userId.isNotBlank())
 
@@ -133,6 +134,7 @@ class FirebaseAccountDataStore(
         )
     }
 
+    // Gör om ett dokument till rader med svenska namn, i bokstavsordning
     private fun rowsOf(data: Map<String, Any?>): List<Pair<String, String>> =
         data.toSortedMap().map { (name, value) -> (labels[name] ?: name) to readable(value) }
 
@@ -147,6 +149,7 @@ class FirebaseAccountDataStore(
         else -> value.toString()
     }
 
+    // Gör om en tid till text, till exempel "2026-12-31 18:30"
     private fun dateText(milliseconds: Long): String =
         SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.forLanguageTag("sv")).format(Date(milliseconds))
 

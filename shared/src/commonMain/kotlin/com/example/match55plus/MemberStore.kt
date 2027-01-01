@@ -204,6 +204,7 @@ internal class MemberStore(private val service: MemberService?, private val user
 
     // Hämtar fler medlemmar när det börjar ta slut i Upptäck
     suspend fun keepPeopleLoaded(needsMore: () -> Boolean) {
+        // Ska fler hämtas nu? Bara när profilen är synlig, det finns fler och det senaste försöket gick bra.
         fun shouldLoad() = service != null && status.visible && !allLoaded && !peopleFailed && needsMore()
         snapshotFlow { shouldLoad() }.collect {
             while (shouldLoad()) loadMorePeople()

@@ -59,16 +59,19 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
     override var playing by mutableStateOf<VoiceClip?>(null)
     override var error by mutableStateOf<String?>(null)
 
+    // Börjar spela in, eller frågar först om appen får använda mikrofonen
     override fun record() {
         if (recording || draft != null) return
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) start()
         else request?.invoke()
     }
 
+    // Visas när användaren har sagt nej till mikrofonen
     fun denied() {
         error = "Mikrofonen behöver tillåtas i telefonens appinställningar. Du kan fortfarande skriva."
     }
 
+    // Startar mikrofonen och ställer in ljudets kvalitet och längsta tid
     @Suppress("DEPRECATION")
     @SuppressLint("MissingPermission")
     fun start() {
@@ -110,12 +113,14 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
         }
     }
 
+    // Räknar sekunderna medan man pratar och stoppar när tiden är slut
     fun tick() {
         if (!recording) return
         elapsed = ((SystemClock.elapsedRealtime() - started) / 1000).toInt()
         if (elapsed >= MAX_VOICE_SECONDS) stop()
     }
 
+    // Avslutar inspelningen och gör den klar att lyssna på eller skicka
     override fun stop() {
         val mic = recorder ?: return
         val duration = SystemClock.elapsedRealtime() - started
@@ -134,6 +139,7 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
         }
     }
 
+    // Släpper mikrofonen så att andra appar kan använda den
     private fun releaseMic() {
         val old = recorder
         recorder = null
@@ -143,11 +149,13 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
         output = null
     }
 
+    // Körs när man lämnar appen. Inspelningen sparas som ett utkast och ljudet tystnar.
     fun pause() {
         if (recording) stop()
         stopPlayback()
     }
 
+    // Slänger inspelningen och börjar om från början
     override fun discard() {
         releaseMic()
         stopPlayback()
@@ -155,6 +163,7 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
         error = null
     }
 
+    // Stoppar ljudet som spelas upp
     private fun stopPlayback() {
         val old = player
         player = null
@@ -162,12 +171,15 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
         old?.release()
     }
 
+    // Spelar upp ett röstmeddelande, eller stoppar det om det redan spelas
     override fun toggle(clip: VoiceClip) {
         if (recording) return
         val wasPlaying = playing === clip
         stopPlayback()
         error = null
         if (wasPlaying) return
+
+        // Visar ett besked när ljudet inte går att spela
         fun failed() {
             stopPlayback()
             error = "Ljudet kunde inte spelas upp."
@@ -190,8 +202,13 @@ private class AndroidVoice(private val activity: ComponentActivity) : VoiceSessi
                 }
             }
             audio.setDataSource(object : MediaDataSource() {
+                // Berättar hur stort ljudet är, så att spelaren vet när det är slut
                 override fun getSize() = clip.bytes.size.toLong()
+
+                // Inget att stänga, eftersom ljudet ligger i minnet och inte i en fil
                 override fun close() = Unit
+
+                // Ger spelaren nästa bit av ljudet
                 override fun readAt(position: Long, buffer: ByteArray, offset: Int, size: Int): Int {
                     if (position !in 0L until getSize()) return -1
                     val count = minOf(size, clip.bytes.size - position.toInt())

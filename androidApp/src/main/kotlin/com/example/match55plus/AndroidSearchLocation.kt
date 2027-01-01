@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import kotlinx.coroutines.delay
 
+// Visar appen och ger den tillgång till telefonens mikrofon och plats. Den gemensamma koden vet inte hur Android gör.
 internal fun ComponentActivity.setMatchContent(content: @Composable () -> Unit) {
     setContent {
         CompositionLocalProvider(
@@ -38,6 +39,7 @@ internal fun ComponentActivity.setMatchContent(content: @Composable () -> Unit) 
 
 private const val permission = Manifest.permission.ACCESS_COARSE_LOCATION
 
+// Knappen i Filter som hämtar platsen en gång. Androids fråga om lov visas först när man trycker.
 @Composable
 private fun AndroidLocationButton(onLocation: (Double, Double) -> Unit) {
     val context = LocalContext.current
@@ -74,15 +76,19 @@ private fun AndroidLocationButton(onLocation: (Double, Double) -> Unit) {
 
 private const val unavailable = "Kunde inte hämta platsen. Kontrollera platstjänsterna och försök igen i Filter."
 
+// Inställningen Plats vid inloggning. Är den på hämtas platsen varje gång man loggar in.
 @Composable
 private fun rememberLoginLocation(userId: String, onPosition: (Pair<Double, Double>?) -> Unit): LocationSetting {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("login_location", Context.MODE_PRIVATE) }
+
+    // Har användaren tillåtit ungefärlig plats?
     fun permitted() = context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
     var enabled by remember(userId) { mutableStateOf(prefs.getBoolean(userId, false) && permitted()) }
     var loading by remember(userId) { mutableStateOf(enabled) }
     var message by remember(userId) { mutableStateOf<String?>(null) }
 
+    // Slår på eller av och sparar valet på telefonen. Av tar också bort platsen ur appen.
     fun change(active: Boolean) {
         enabled = active
         loading = active
@@ -116,11 +122,14 @@ private fun rememberLoginLocation(userId: String, onPosition: (Pair<Double, Doub
     }
 }
 
+// Hämtar platsen en enda gång och ger upp efter 20 sekunder
 @Composable
 private fun OneLocationRequest(onResult: (android.location.Location?) -> Unit) {
     val context = LocalContext.current
     val result by rememberUpdatedState(onResult)
     val signal = remember { CancellationSignal() }
+
+    // Lämnar svaret. Bara det första svaret räknas.
     fun finish(location: android.location.Location?) {
         if (signal.isCanceled) return
         signal.cancel()
@@ -136,6 +145,7 @@ private fun OneLocationRequest(onResult: (android.location.Location?) -> Unit) {
     }
 }
 
+// Frågar Android efter platsen. Är den nyare än två minuter används den direkt, annars hämtas en ny.
 @SuppressLint("MissingPermission")
 private fun requestPosition(context: Context, signal: CancellationSignal, done: (android.location.Location?) -> Unit) {
     val manager = context.getSystemService(LocationManager::class.java)

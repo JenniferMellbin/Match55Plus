@@ -25,6 +25,7 @@ Texten är stor, stegen är få och tryggheten kommer först.
 - Du kan avmatcha, blockera och anmäla
 - Du kan hämta en kopia av dina uppgifter, ta tillbaka ditt samtycke och radera kontot i appen
 - Hur appen följer GDPR står i `docs/gdpr.md`
+- En guide för den som vill lära sig koden finns i `docs/koden.md`
 - Reglerna i `firestore.rules` bestämmer vem som får läsa och ändra vad
 
 ## Tekniken

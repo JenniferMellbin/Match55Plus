@@ -26,6 +26,7 @@ enum class ChatStatus(val label: String) {
 
 private val shortMonths = listOf("jan", "feb", "mars", "apr", "maj", "juni", "juli", "aug", "sep", "okt", "nov", "dec")
 
+// Ett meddelande i ett samtal, med text eller röst
 data class ChatMessage(
     val text: String,
     val sentAt: Instant,

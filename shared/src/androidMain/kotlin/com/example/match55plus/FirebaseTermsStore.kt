@@ -7,6 +7,7 @@ import kotlinx.coroutines.tasks.await
 // Sparar godkännandet i Firestore under accountTerms/{användarens id}
 class FirebaseTermsStore : TermsStore {
 
+    // Var godkännandet ligger i databasen
     private fun document(userId: String) =
         FirebaseFirestore.getInstance().collection("accountTerms").document(userId)
 

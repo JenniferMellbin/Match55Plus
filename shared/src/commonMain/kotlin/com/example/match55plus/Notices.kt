@@ -37,6 +37,7 @@ internal fun NoticeRow(notices: Notices) {
     )
 }
 
+// Raden där man slår på och av Plats vid inloggning. Visas inte om telefonen saknar stöd.
 @Composable
 internal fun LoginLocationRow() {
     val setting = LocalLocationSetting.current ?: return
@@ -54,6 +55,7 @@ internal fun LoginLocationRow() {
     )
 }
 
+// En rad med rubrik, förklaring och reglage. Hela raden går att trycka på.
 @Composable
 private fun SettingsSwitch(title: String, description: String, enabled: Boolean, change: (Boolean) -> Unit) {
     Surface(color = Bordeaux, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {

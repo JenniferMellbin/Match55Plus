@@ -11,7 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.IOException
 
-/** The private draft: only text. The photo is published by FirebaseMemberService when the member says yes. */
+// Det privata utkastet, bara text. Bilderna sparas av FirebaseMemberService när medlemmen vill visa sin profil.
 class FirebaseProfileDraftStore : ProfileDraftStore {
     private val auth get() = FirebaseAuth.getInstance()
     private val database get() = FirebaseFirestore.getInstance()
@@ -20,7 +20,7 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
     private suspend fun requireOwner(userId: String) {
         val user = requireNotNull(auth.currentUser)
         check(user.uid == userId && user.isEmailVerified)
-        // Refresh the claim after the user has followed the verification link.
+        // Hämtar ny information om inloggningen, så att Firebase vet att e-postadressen är bekräftad
         user.getIdToken(true).await()
     }
 
@@ -53,7 +53,7 @@ class FirebaseProfileDraftStore : ProfileDraftStore {
             "goal" to requireNotNull(profile.goal).name,
             "gender" to profile.gender?.name,
             "county" to profile.county,
-            // Kept null for compatibility with the deployed Firestore schema.
+            // Alltid null. Fältet finns kvar för att reglerna i Firestore kräver det.
             "photoPath" to null,
             "updatedAt" to FieldValue.serverTimestamp()
         )

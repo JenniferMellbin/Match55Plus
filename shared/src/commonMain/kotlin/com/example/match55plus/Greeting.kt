@@ -1,5 +1,6 @@
 package com.example.match55plus
 
+// Exempelkod från projektmallen. Används inte av appen.
 class Greeting {
     private val platform = getPlatform()
 

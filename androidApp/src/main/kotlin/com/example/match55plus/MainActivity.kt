@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.tooling.preview.Preview
 
+// Androids startpunkt. Härifrån öppnas appen, och här kopplas Firebase och telefonens funktioner ihop med skärmarna.
 class MainActivity : ComponentActivity() {
     private lateinit var socialSignIn: AndroidSocialSignIn
 
@@ -26,11 +27,13 @@ class MainActivity : ComponentActivity() {
             private set
     }
 
+    // Körs när appen blir synlig
     override fun onStart() {
         super.onStart()
         isVisible = true
     }
 
+    // Körs när appen inte syns längre
     override fun onStop() {
         isVisible = false
         super.onStop()

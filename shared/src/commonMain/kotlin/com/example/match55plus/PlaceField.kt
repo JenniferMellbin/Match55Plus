@@ -53,6 +53,7 @@ internal fun PlaceField(
     }
 }
 
+// En av raderna Län och Ort, med det som är valt
 @Composable
 private fun PlaceChoice(label: String, current: String, enabled: Boolean, onClick: () -> Unit) {
     Surface(
@@ -84,6 +85,7 @@ private fun PlaceChoice(label: String, current: String, enabled: Boolean, onClic
     }
 }
 
+// Rutan med sökfält och lista. Utan county väljer man län, annars ort i det länet.
 @Composable
 private fun PlaceDialog(
     county: String?,

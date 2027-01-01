@@ -9,6 +9,7 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.tasks.await
 
+// Sköter konton med Firebase Authentication: logga in, registrera, bekräfta e-post och radera
 class AndroidAuthService : AuthService {
 
     private val auth = FirebaseAuth.getInstance()
