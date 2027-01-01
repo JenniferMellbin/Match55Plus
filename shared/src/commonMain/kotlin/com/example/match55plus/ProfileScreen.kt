@@ -222,11 +222,13 @@ internal fun ProfileScreen(
                     )
                     LegalLink("Användarvillkor") { showLegalText(LegalText.Terms) }
                     LegalLink("Integritetspolicy") { showLegalText(LegalText.Privacy) }
-                    OutlineButton("Logga ut", onClick = onLogout)
                     ProfileRow(
                         "Radera konto", "Tar bort din profil och allt vi har sparat om dig",
                         onClick = { onPageChange(ProfilePage.DeleteAccount) }
                     )
+
+                    // Ligger alltid längst ner, så att den är lätt att hitta
+                    OutlineButton("Logga ut", onClick = onLogout)
                 }
 
                 ProfilePage.MyData -> {
