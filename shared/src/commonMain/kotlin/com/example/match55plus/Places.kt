@@ -13,8 +13,8 @@ internal data class Place(val name: String, val county: String, val latitude: Do
     val label: String get() = if (name == county) name else "$name, $county"
 }
 
-// Länets alla större orter: namn, latitud och longitud. Den första orten är residensstaden.
-// Saknas en ort går det bra att lägga till den på samma sätt.
+// Länets större orter: namn, latitud och longitud. Den första orten är residensstaden.
+// De mindre orterna finns i SmallPlaces.kt.
 private val placesByCounty = mapOf(
     "Blekinge" to "Karlskrona 56.16 15.59, Karlshamn 56.17 14.86, Olofström 56.28 14.53, Ronneby 56.21 15.28, " +
             "Sölvesborg 56.05 14.58",
@@ -95,22 +95,29 @@ private val placesByCounty = mapOf(
 
 internal val counties = placesByCounty.keys.sortedBy { swedishOrder(it) }
 
-// Alla orter i bokstavsordning
-internal val places: List<Place> = placesByCounty.flatMap { (county, text) ->
+// Gör om texten till orter
+private fun Map<String, String>.toPlaces(): List<Place> = flatMap { (county, text) ->
     text.split(", ").map { entry ->
         val parts = entry.split(' ')
         Place(parts.dropLast(2).joinToString(" "), county, parts[parts.size - 2].toDouble(), parts.last().toDouble())
     }
-}.sortedBy { swedishOrder(it.name) }
+}
+
+// Alla orter i bokstavsordning. Heter flera likadant kommer den större först.
+internal val places: List<Place> =
+    (placesByCounty.toPlaces() + smallPlacesByCounty.toPlaces()).sortedBy { swedishOrder(it.name) }
+
+// Gör det snabbt att slå upp en ort, även när många profiler ska jämföras
+private val placesByName = places.groupBy { it.name.lowercase() }
 
 // Å, Ä och Ö kommer sist i det svenska alfabetet
 private fun swedishOrder(name: String): String =
     name.lowercase().replace('å', '{').replace('ä', '|').replace('ö', '}')
 
-// Hittar orten i listan. Finns bara länet används residensstaden.
+// Hittar orten i listan, i första hand i rätt län. Finns bara länet används residensstaden.
 internal fun findPlace(city: String, county: String): Place? {
-    val name = city.trim()
-    return places.find { it.name.equals(name, ignoreCase = true) }
+    val sameName = placesByName[city.trim().lowercase()].orEmpty()
+    return sameName.find { it.county == county } ?: sameName.firstOrNull()
         ?: placesByCounty[county]?.substringBefore(',')?.let { first -> places.find { first.startsWith("${it.name} ") } }
 }
 

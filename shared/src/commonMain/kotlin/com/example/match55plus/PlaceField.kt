@@ -122,7 +122,7 @@ private fun PlaceDialog(
                     Text(
                         when {
                             found.isEmpty() -> "Inga träffar. Prova färre bokstäver."
-                            else -> "Saknas din ort? Välj närmaste ort i länet."
+                            else -> "Saknas din ort, eller vill du vara mer anonym? Välj en större ort i närheten."
                         },
                         color = DustyRose, fontSize = 15.sp, lineHeight = 21.sp
                     )

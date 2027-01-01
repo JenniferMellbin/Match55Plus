@@ -17,14 +17,32 @@ class PlacesTest {
         assertEquals("Växjö", findPlace("En liten by", "Kronoberg")?.name)
         assertNull(findPlace("En liten by", ""))
         assertEquals(21, places.map { it.county }.distinct().size)
-        assertEquals(places.size, places.map { it.name }.distinct().size)
+        assertEquals(places.size, places.map { it.name to it.county }.distinct().size)
         places.forEach { assertTrue(it.latitude in 55.0..69.5 && it.longitude in 10.5..24.5, it.name) }
     }
 
     @Test
+    fun smallTownsAreFoundInTheirCounty() {
+        val nossebro = searchPlaces("nosse", "Västra Götaland").single()
+        assertEquals("Nossebro", nossebro.name)
+        assertTrue(kilometersBetween(nossebro, assertNotNull(findPlace("Vara", "Västra Götaland"))) in 5..25)
+        assertTrue(places.size > 2000)
+    }
+
+    @Test
+    fun theCountyDecidesWhenTwoTownsHaveTheSameName() {
+        assertEquals("Stockholm", findPlace("Sandviken", "Stockholm")?.county)
+        assertEquals("Gävleborg", findPlace("Sandviken", "Gävleborg")?.county)
+
+        // Äldre profiler har bara en ort. Då gäller den större.
+        assertEquals("Gävleborg", findPlace("Sandviken", "")?.county)
+        assertEquals("Värmland", findPlace("Kil", "")?.county)
+    }
+
+    @Test
     fun aFewLettersAreEnough() {
-        assertEquals("Malmö", searchPlaces("malm").first().name)
-        assertEquals("Upplands Väsby", searchPlaces("väsby").first().name)
+        assertEquals("Malmö", searchPlaces("malmö").first().name)
+        assertEquals("Upplands Väsby", searchPlaces("väsby", "Stockholm").first().name)
         assertTrue(searchPlaces("gotland").any { it.name == "Visby" })
         assertTrue(searchPlaces("xyz").isEmpty())
     }
