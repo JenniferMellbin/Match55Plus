@@ -29,6 +29,7 @@ Inloggningen kan behandlas i USA. Googles villkor för databehandling ska vara g
 | Rättighet eller krav | Var |
 | --- | --- |
 | Tydlig information | Integritetspolicyn, före registrering och under Inställningar |
+| Villkor vid nytt konto | Tre tomma kryssrutor innan några uppgifter fylls i, även med Google. Tid och version sparas i `accountTerms`. |
 | Samtycke | Två tomma kryssrutor under Synlig för andra. Tid och version sparas. |
 | Nytt samtycke när villkoren ändras | Höj `TERMS_VERSION` i `MemberService.kt`, så frågas alla igen |
 | Ta tillbaka samtycke | Synlig för andra, Ta tillbaka mitt samtycke |

@@ -585,3 +585,17 @@ test('a voice message can only be heard by the two members and follows the same 
   await assertFails(getDoc(doc(db('anna'), `matches/anna_bo/audio/${id}`)));
   await assertSucceeds(deleteDoc(doc(db('bo'), `matches/anna_bo/audio/${id}`)));
 });
+
+test('a new account saves that the terms were accepted, even before the e-mail is verified', async () => {
+  const accepted = (changes = {}) => ({ version: '1', sensitive: true, acceptedAt: serverTimestamp(), ...changes });
+  const mine = doc(db('anna', false), 'accountTerms/anna');
+  for (const wrong of [{ sensitive: false }, { version: '' }, { acceptedAt: new Date(0) }, { extra: 1 }]) {
+    await assertFails(setDoc(mine, accepted(wrong)));
+  }
+  await assertFails(setDoc(doc(db('bo'), 'accountTerms/anna'), accepted()));
+  await assertSucceeds(setDoc(mine, accepted()));
+  await assertSucceeds(getDoc(mine));
+  await assertFails(getDoc(doc(db('bo'), 'accountTerms/anna')));
+  await assertFails(getDocs(collection(db('anna'), 'accountTerms')));
+  await assertSucceeds(deleteDoc(mine));
+});

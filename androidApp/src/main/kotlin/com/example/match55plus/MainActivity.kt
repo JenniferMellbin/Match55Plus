@@ -106,6 +106,7 @@ class MainActivity : ComponentActivity() {
                 accountDataStore = accountDataStore,
                 profileDraftStore = profileDraftStore,
                 birthDateStore = birthDateStore,
+                termsStore = FirebaseTermsStore(),
                 activityStore = activityStore,
                 memberChatStore = memberChatStore,
                 memberService = memberService,

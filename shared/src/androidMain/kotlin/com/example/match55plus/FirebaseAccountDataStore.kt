@@ -19,7 +19,7 @@ class FirebaseAccountDataStore(
     private val members: MemberService
 ) : AccountDataStore {
 
-    private val collections = listOf("privateProfiles", "memberActivity", "memberChats", "birthDates")
+    private val collections = listOf("privateProfiles", "memberActivity", "memberChats", "birthDates", "accountTerms")
 
     override suspend fun deleteAll(userId: String) {
         require(userId.isNotBlank())
@@ -61,6 +61,7 @@ class FirebaseAccountDataStore(
         sections += section("Födelsedatum", "birthDates")
         sections += section("Om mig", "privateProfiles", "photoPath")
         sections += section("Profilen som andra ser", "members", "thumb", "photoIds")
+        sections += section("Villkor när kontot skapades", "accountTerms")
         sections += section("Samtycke", "consents")
         sections += section("Granskning av profilen", "approvals")
         sections += section("Mina val, blockeringar och filter", "memberActivity")

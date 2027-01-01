@@ -44,6 +44,7 @@ fun RegistrationScreen(
     // Hämtar appens autentiseringstjänst
     val authService = LocalAuthService.current
     val birthDateStore = LocalBirthDateStore.current
+    val termsStore = LocalTermsStore.current
     val coroutineScope = rememberCoroutineScope()
 
     // Dagens datum
@@ -68,7 +69,7 @@ fun RegistrationScreen(
     // Inställningar för formuläret
     var passwordVisible by remember { mutableStateOf(false) }
     var confirmPasswordVisible by remember { mutableStateOf(false) }
-    var acceptedTerms by remember { mutableStateOf(false) }
+    val termsChoices = remember { TermsChoices() }
     var errorMessage by remember { mutableStateOf("") }
     var successMessage by remember { mutableStateOf("") }
 
@@ -386,33 +387,13 @@ fun RegistrationScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Godkännande av användarvillkor
-        Row(
+        // Godkännande av villkoren
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-
-            Checkbox(
-                checked = acceptedTerms,
-                enabled = formEnabled,
-                onCheckedChange = {
-                    acceptedTerms = it
-                },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = RoseGold,
-                    uncheckedColor = RoseGold,
-                    checkmarkColor = Burgundy
-                )
-            )
-
-            Text(
-                text = "Jag godkänner användarvillkoren och integritetspolicyn.",
-                color = Cream,
-                fontSize = 15.sp,
-                lineHeight = 20.sp
-            )
+            TermsCheckboxes(termsChoices, enabled = formEnabled)
         }
-        LegalLinks()
 
         // Visar felmeddelanden
         if (errorMessage.isNotEmpty()) {
@@ -498,8 +479,8 @@ fun RegistrationScreen(
                             password != confirmPassword ->
                                 "Lösenorden matchar inte."
 
-                            !acceptedTerms ->
-                                "Du måste godkänna användarvillkoren."
+                            !termsChoices.allAccepted ->
+                                "Kryssa i alla tre rutorna för att skapa kontot."
 
                             authService == null ->
                                 "Registrering är inte tillgänglig på den här enheten ännu."
@@ -563,6 +544,18 @@ fun RegistrationScreen(
                                         if (newUser != null && birthDate != null) {
                                             try {
                                                 birthDateStore?.save(newUser.uid, birthDate)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: Exception) {
+                                                // Kontot är skapat, så registreringen är ändå klar.
+                                            }
+                                        }
+
+                                        // Sparar att villkoren är ikryssade.
+                                        // Misslyckas det visas rutorna igen efter inloggningen.
+                                        if (newUser != null) {
+                                            try {
+                                                termsStore?.accept(newUser.uid)
                                             } catch (cancelled: CancellationException) {
                                                 throw cancelled
                                             } catch (_: Exception) {

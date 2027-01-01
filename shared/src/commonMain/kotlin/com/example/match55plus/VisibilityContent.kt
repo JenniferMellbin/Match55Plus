@@ -212,7 +212,7 @@ private fun BulletCard(title: String, points: List<String>) {
 
 // En kryssruta med lång text. Hela raden går att trycka på.
 @Composable
-private fun ConsentRow(text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ConsentRow(text: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .toggleable(checked, enabled, role = Role.Checkbox, onValueChange = onChange)

@@ -75,6 +75,7 @@ fun App(
     accountDataStore: AccountDataStore? = null,
     profileDraftStore: ProfileDraftStore? = null,
     birthDateStore: BirthDateStore? = null,
+    termsStore: TermsStore? = null,
     activityStore: MemberActivityStore? = null,
     memberChatStore: MemberChatStore? = null,
     memberService: MemberService? = null,
@@ -235,6 +236,9 @@ fun App(
     // Kontot som har klarat ålderskontrollen
     var ageConfirmedFor by remember { mutableStateOf<String?>(null) }
 
+    // Kontot som har kryssat i villkoren
+    var termsAcceptedFor by remember { mutableStateOf<String?>(null) }
+
     // Håller kontakten med andra medlemmar så länge användaren är inloggad
     signedInUser?.uid?.takeIf { activityLoaded && ageConfirmedFor == it }?.let { userId ->
         key(userId) {
@@ -290,6 +294,7 @@ fun App(
         authService?.logout()
         signedInUser = null
         ageConfirmedFor = null
+        termsAcceptedFor = null
         currentScreen = AppScreen.Welcome
     }
 
@@ -355,6 +360,7 @@ fun App(
     CompositionLocalProvider(
         LocalAuthService provides authService,
         LocalBirthDateStore provides birthDateStore,
+        LocalTermsStore provides termsStore,
         LocalMemberPhotos provides memberPhotos,
         LocalShowLegalText provides { legalText = it },
         LocalSearchLocation provides searchLocation,
@@ -421,7 +427,17 @@ fun App(
                 .then(
                 if (showNavigation) Modifier.consumeWindowInsets(WindowInsets.navigationBars) else Modifier
             )) {
-            if (member != null && needsAgeCheck) {
+            if (member != null && needsAgeCheck && termsStore != null && termsAcceptedFor != member.uid) {
+                // Villkoren kommer först, innan några uppgifter sparas
+                key(member.uid) {
+                    AccountTermsScreen(
+                        userId = member.uid,
+                        store = termsStore,
+                        onAccepted = { termsAcceptedFor = member.uid },
+                        onLogout = { logout() }
+                    )
+                }
+            } else if (member != null && needsAgeCheck) {
                 key(member.uid) {
                     BirthDateScreen(
                         user = member,
@@ -1058,8 +1074,7 @@ fun LoginScreen(
 
         // Information om användarvillkor
         Text(
-            text = "Genom att fortsätta godkänner du våra " +
-                    "användarvillkor och vår integritetspolicy.",
+            text = "Du läser och godkänner villkoren när du skapar ditt konto.",
             color = DustyRose,
             fontSize = 15.sp,
             textAlign = TextAlign.Center,
